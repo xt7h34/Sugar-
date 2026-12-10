@@ -118,7 +118,7 @@ fun ShugarPeek(size: Dp, reduce: Boolean, modifier: Modifier = Modifier) {
     Image(
         painterResource(R.drawable.sh_peek), null,
         modifier
-            .wrapContentSize(Alignment.TopEnd, unbounded = true)
+            .wrapContentSize(Alignment.BottomEnd, unbounded = true)
             .size(size)
             .graphicsLayer { translationY = if (reduce) 0f else -bob * 6f * density },
     )

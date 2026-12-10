@@ -127,15 +127,19 @@ fun HomeScreen(prefs: Prefs, player: PlayerState, onTab: (Int) -> Unit, onSettin
         }
         if (prefs.mode == 0) {
             item {
-                Box(Modifier.fillMaxWidth().height(186.dp)) {
-                    ShugarPeek(230.dp, prefs.reduce, Modifier.align(Alignment.BottomEnd))
+                // Her picture ends at the card's top edge: the card (fully solid) hides the cut.
+                Box(Modifier.fillMaxWidth().height(190.dp)) {
+                    ShugarPeek(
+                        260.dp, prefs.reduce,
+                        Modifier.align(Alignment.BottomEnd).offset(y = 8.dp),
+                    )
                 }
             }
         } else {
             item { Spacer(Modifier.height(16.dp)) }
         }
         item {
-            Column(Modifier.fillMaxWidth().panel(RoundedCornerShape(24.dp)).padding(14.dp)) {
+            Column(Modifier.fillMaxWidth().panel(RoundedCornerShape(24.dp), 1f).padding(14.dp)) {
                 T("شغّلت مؤخراً", 17, true)
                 Spacer(Modifier.height(10.dp))
                 Demo.songs.take(6).chunked(2).forEach { pair ->

@@ -48,9 +48,9 @@ fun Modifier.glass(shape: Shape = RoundedCornerShape(22.dp), alpha: Float = 0.10
         .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
 
 /** Nearly solid dark panel (nav bar, mini player, cards that sit over a picture). */
-fun Modifier.panel(shape: Shape = RoundedCornerShape(22.dp)): Modifier =
+fun Modifier.panel(shape: Shape = RoundedCornerShape(22.dp), alpha: Float = 0.90f): Modifier =
     this.clip(shape)
-        .background(Deep.copy(alpha = 0.90f))
+        .background(Deep.copy(alpha = alpha))
         .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
 
 /** Fades the bottom of a picture to transparent, so a cropped edge does not show. */
