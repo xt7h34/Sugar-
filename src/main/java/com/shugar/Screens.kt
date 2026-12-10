@@ -84,7 +84,7 @@ fun SplashScreen(prefs: Prefs, onStart: () -> Unit) {
         if (prefs.mode == 0) {
             ShugarLive(
                 Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 24.dp)
-                    .fillMaxWidth().offset(y = y),
+                    .fillMaxWidth().offset(y = y).fadeBottom(0.3f),
                 prefs.reduce,
             )
         }
@@ -127,15 +127,15 @@ fun HomeScreen(prefs: Prefs, player: PlayerState, onTab: (Int) -> Unit, onSettin
         }
         if (prefs.mode == 0) {
             item {
-                Box(Modifier.fillMaxWidth().height(170.dp)) {
-                    ShugarPeek(260.dp, prefs.reduce, Modifier.align(Alignment.TopEnd))
+                Box(Modifier.fillMaxWidth().height(186.dp)) {
+                    ShugarPeek(230.dp, prefs.reduce, Modifier.align(Alignment.BottomEnd))
                 }
             }
         } else {
             item { Spacer(Modifier.height(16.dp)) }
         }
         item {
-            Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp), 0.12f).padding(14.dp)) {
+            Column(Modifier.fillMaxWidth().panel(RoundedCornerShape(24.dp)).padding(14.dp)) {
                 T("شغّلت مؤخراً", 17, true)
                 Spacer(Modifier.height(10.dp))
                 Demo.songs.take(6).chunked(2).forEach { pair ->
@@ -451,7 +451,7 @@ fun MiniPlayer(player: PlayerState, onOpen: () -> Unit) {
     val s = player.current ?: return
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp)
-            .glass(RoundedCornerShape(22.dp), 0.16f).clickable(onClick = onOpen).padding(8.dp),
+            .panel(RoundedCornerShape(22.dp)).clickable(onClick = onOpen).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Cover(s, 44.dp, 12.dp)
@@ -488,23 +488,18 @@ fun PlayerScreen(prefs: Prefs, player: PlayerState, onClose: () -> Unit, onRooms
                     tint = if (player.liked.contains(s.id)) Pink else Color.White,
                 ) { player.toggleLike(s.id) }
             }
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (prefs.mode == 0) {
-                        ChibiSeat(
-                            if (player.playing) Seat.LEDGE else Seat.HUG,
-                            player.playing, prefs.reduce, 190.dp,
-                        )
-                    } else {
-                        Spacer(Modifier.height(24.dp))
-                    }
-                    Box(
-                        Modifier.size(260.dp).clip(RoundedCornerShape(28.dp))
-                            .background(Brush.linearGradient(listOf(s.c1, s.c2))),
-                        contentAlignment = Alignment.Center,
-                    ) { Box(Modifier.size(110.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))) }
-                }
+            Box(Modifier.fillMaxWidth().height(490.dp), contentAlignment = Alignment.BottomCenter) {
+                Box(
+                    Modifier.size(260.dp).clip(RoundedCornerShape(28.dp))
+                        .background(Brush.linearGradient(listOf(s.c1, s.c2))),
+                    contentAlignment = Alignment.Center,
+                ) { Box(Modifier.size(110.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))) }
                 if (prefs.mode == 0) {
+                    ChibiSeat(
+                        if (player.playing) Seat.LEDGE else Seat.HUG,
+                        player.playing, prefs.reduce, 190.dp,
+                        Modifier.align(Alignment.BottomCenter).offset(y = (-260).dp),
+                    )
                     Floaties(player.playing, Modifier.align(Alignment.TopStart).size(100.dp, 220.dp))
                 }
             }
@@ -626,7 +621,7 @@ fun NavBar(tab: Int, onTab: (Int) -> Unit) {
     )
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp)
-            .glass(RoundedCornerShape(28.dp), 0.16f).padding(vertical = 8.dp),
+            .panel(RoundedCornerShape(28.dp)).padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         items.forEach { (label, icon, i) ->

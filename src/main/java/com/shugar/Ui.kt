@@ -11,6 +11,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -42,6 +46,25 @@ fun Modifier.glass(shape: Shape = RoundedCornerShape(22.dp), alpha: Float = 0.10
     this.clip(shape)
         .background(Color.White.copy(alpha = alpha))
         .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+
+/** Nearly solid dark panel (nav bar, mini player, cards that sit over a picture). */
+fun Modifier.panel(shape: Shape = RoundedCornerShape(22.dp)): Modifier =
+    this.clip(shape)
+        .background(Deep.copy(alpha = 0.90f))
+        .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+
+/** Fades the bottom of a picture to transparent, so a cropped edge does not show. */
+fun Modifier.fadeBottom(fraction: Float = 0.25f): Modifier =
+    this.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to Color.Black, (1f - fraction) to Color.Black, 1f to Color.Transparent,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
 
 @Composable
 fun T(
