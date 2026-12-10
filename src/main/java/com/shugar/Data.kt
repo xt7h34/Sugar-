@@ -100,12 +100,12 @@ class Prefs(ctx: Context) {
     var reduce by mutableStateOf(sp.getBoolean("reduce", false))
         private set
 
-    fun setMode(v: Int) {
+    fun updateMode(v: Int) {
         mode = v
         sp.edit().putInt("mode", v).apply()
     }
 
-    fun setReduce(v: Boolean) {
+    fun updateReduce(v: Boolean) {
         reduce = v
         sp.edit().putBoolean("reduce", v).apply()
     }

@@ -586,7 +586,7 @@ fun SettingsScreen(prefs: Prefs, onClose: () -> Unit) {
                         Box(
                             Modifier.clip(RoundedCornerShape(20.dp))
                                 .background(if (on) Pink else Color.White.copy(alpha = 0.10f))
-                                .clickable { prefs.setMode(i) }.padding(horizontal = 18.dp, vertical = 8.dp),
+                                .clickable { prefs.updateMode(i) }.padding(horizontal = 18.dp, vertical = 8.dp),
                         ) { T(n, 14, true, if (on) Deep else Color.White) }
                     }
                 }
@@ -603,7 +603,7 @@ fun SettingsScreen(prefs: Prefs, onClose: () -> Unit) {
                 Box(
                     Modifier.width(52.dp).height(30.dp).clip(RoundedCornerShape(15.dp))
                         .background(if (prefs.reduce) Pink else Color.White.copy(alpha = 0.2f))
-                        .clickable { prefs.setReduce(!prefs.reduce) }.padding(3.dp),
+                        .clickable { prefs.updateReduce(!prefs.reduce) }.padding(3.dp),
                     contentAlignment = if (prefs.reduce) Alignment.CenterEnd else Alignment.CenterStart,
                 ) { Box(Modifier.size(24.dp).clip(CircleShape).background(Color.White)) }
             }
