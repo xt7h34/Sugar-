@@ -1,4 +1,4 @@
-# شوقر (Shugar)
+# Sugar Music (شوقر)
 
 النسخة 0.2. الحزمة: `com.shugar`.
 

@@ -85,6 +85,7 @@ object Api {
             c.connectTimeout = 6000
             c.readTimeout = 12000
             c.setRequestProperty("Accept", "application/json")
+            c.setRequestProperty("ngrok-skip-browser-warning", "1")
             val code = c.responseCode
             if (code != 200) throw IOException("HTTP $code")
             return c.inputStream.bufferedReader().use { it.readText() }
@@ -98,6 +99,7 @@ object Api {
         try {
             c.connectTimeout = 6000
             c.readTimeout = 12000
+            c.setRequestProperty("ngrok-skip-browser-warning", "1")
             if (c.responseCode != 200) throw IOException("HTTP ${c.responseCode}")
             val out = java.io.ByteArrayOutputStream()
             val buf = ByteArray(16 * 1024)
@@ -218,7 +220,7 @@ object Api {
         is String -> v.trim().ifEmpty { null }
         is JSONArray -> if (v.length() > 0) urlOf(v.opt(0)) else null
         is JSONObject -> {
-            val pref = listOf("high", "hq", "320", "192", "medium", "low", "url", "src")
+            val pref = listOf("normal", "medium", "low", "high", "hq", "320", "192", "url", "src")
             pref.firstNotNullOfOrNull { k -> if (v.has(k)) urlOf(v.opt(k)) else null }
                 ?: v.keys().asSequence().firstNotNullOfOrNull { k -> urlOf(v.opt(k)) }
         }
@@ -244,24 +246,41 @@ object Api {
     }
 }
 
-/** Downloads cover pictures once and keeps a few in memory. */
+/** Downloads cover pictures once, then keeps them on the phone so they cost no bandwidth next time. */
 object CoverCache {
+    @Volatile var dir: java.io.File? = null
+
     private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
     }
 
     fun peek(url: String?): ImageBitmap? = url?.let { cache.get(it)?.asImageBitmap() }
 
+    private fun fileFor(url: String): java.io.File? {
+        val d = dir ?: return null
+        val h = java.security.MessageDigest.getInstance("SHA-1").digest(url.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        return java.io.File(d, h)
+    }
+
+    private fun decode(bytes: ByteArray): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= 600 && bounds.outHeight / (sample * 2) >= 600) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }
+
     suspend fun load(url: String): ImageBitmap? = withContext(Dispatchers.IO) {
         cache.get(url)?.let { return@withContext it.asImageBitmap() }
         try {
-            val bytes = Api.getBytes(url, 8_000_000)
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            var sample = 1
-            while (bounds.outWidth / (sample * 2) >= 600 && bounds.outHeight / (sample * 2) >= 600) sample *= 2
-            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            val f = fileFor(url)
+            val saved = if (f != null && f.exists()) f.readBytes() else null
+            val bytes = saved ?: Api.getBytes(url, 8_000_000).also { b ->
+                try { f?.writeBytes(b) } catch (e: Exception) { /* cache is optional */ }
+            }
+            val bmp = decode(bytes)
             if (bmp != null) {
                 cache.put(url, bmp)
                 bmp.asImageBitmap()

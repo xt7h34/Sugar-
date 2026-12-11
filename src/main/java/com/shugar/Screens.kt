@@ -129,7 +129,7 @@ fun SplashScreen(prefs: Prefs, onStart: () -> Unit) {
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            T("شوقر", 44, true, Pink)
+            T("Sugar Music", 38, true, Pink)
             T("موسيقى تسمعها مع صحابك", 16, color = Soft)
             Spacer(Modifier.height(20.dp))
             Box(

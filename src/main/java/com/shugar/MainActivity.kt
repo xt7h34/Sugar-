@@ -40,7 +40,10 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun ShugarApp(prefs: Prefs) {
     val ctx = LocalContext.current.applicationContext
-    val player = remember { PlayerState(ctx) }
+    val player = remember {
+        CoverCache.dir = java.io.File(ctx.cacheDir, "covers").apply { mkdirs() }
+        PlayerState(ctx)
+    }
     PlayerTicker(player)
     DisposableEffect(Unit) { onDispose { player.release() } }
     LaunchedEffect(prefs.serverUrl) { Library.load(prefs.serverUrl) }
