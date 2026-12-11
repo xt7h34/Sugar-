@@ -115,6 +115,29 @@ object Api {
         }
     }
 
+    /** Tells the server a song was listened to (POST /api/plays). Fire and forget. */
+    fun logPlay(base: String, songId: String, device: String, seconds: Int) {
+        Thread {
+            try {
+                val c = URL("$base/api/plays").openConnection() as HttpURLConnection
+                try {
+                    c.requestMethod = "POST"
+                    c.doOutput = true
+                    c.connectTimeout = 5000
+                    c.readTimeout = 5000
+                    c.setRequestProperty("Content-Type", "application/json")
+                    val body = JSONObject().put("songId", songId).put("deviceId", device).put("seconds", seconds).toString()
+                    c.outputStream.use { it.write(body.toByteArray()) }
+                    c.responseCode
+                } finally {
+                    c.disconnect()
+                }
+            } catch (e: Exception) {
+                // a lost log line is not worth bothering the listener
+            }
+        }.start()
+    }
+
     fun explain(e: Exception): String = when (e) {
         is ConnectException -> "مفيش سيرفر شغّال على العنوان ده. تأكد إن Termux مفتوح والسيرفر شغّال."
         is UnknownHostException -> "العنوان غلط أو مفيش نت."

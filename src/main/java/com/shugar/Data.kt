@@ -46,6 +46,9 @@ class PlayerState(private val app: Context) {
     private var pending: Song? = null
     private var queueIds: List<String> = emptyList()
     private var wantId: String? = null
+    private var loggedId: String? = null
+    private val deviceId: String = sp.getString("device", null)
+        ?: java.util.UUID.randomUUID().toString().also { sp.edit().putString("device", it).apply() }
     private var wantUntil = 0L
 
     private val listener = object : Player.Listener {
@@ -86,6 +89,7 @@ class PlayerState(private val app: Context) {
             val found = Library.songs.firstOrNull { it.id == id }
             if (found != null) {
                 current = found
+                loggedId = null
                 durationMs = 0L
                 progress = 0f
             }
@@ -94,6 +98,16 @@ class PlayerState(private val app: Context) {
         val d = c.duration
         if (d > 0) durationMs = d
         progress = if (durationMs > 0) (c.currentPosition.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+        // Count a listen once the song has played for 30 seconds (or half of a short one).
+        val cur = current
+        if (playing && cur != null && loggedId != cur.id) {
+            val pos = c.currentPosition
+            val need = if (durationMs > 0) minOf(30_000L, durationMs / 2) else 30_000L
+            if (pos >= need) {
+                loggedId = cur.id
+                Api.logPlay(Library.base, cur.id, deviceId, (pos / 1000).toInt())
+            }
+        }
     }
 
     fun play(s: Song) {
@@ -122,6 +136,7 @@ class PlayerState(private val app: Context) {
             c.play()
         }
         current = s
+        loggedId = null
         wantId = s.id
         wantUntil = System.currentTimeMillis() + 2000
         durationMs = 0L
