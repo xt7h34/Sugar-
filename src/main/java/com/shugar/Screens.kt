@@ -14,6 +14,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -63,7 +66,41 @@ fun SongRow(song: Song, player: PlayerState, modifier: Modifier = Modifier) {
             T(song.title, 15, true, if (now) Pink else Color.White, maxLines = 1)
             T(song.artist, 12, color = Soft, maxLines = 1)
         }
-        T(fmt(song.seconds), 12, color = Soft)
+        if (song.seconds > 0) T(fmt(song.seconds), 12, color = Soft)
+    }
+}
+
+/** Shown while the catalog is empty: loading, an error with details, or "nothing uploaded yet". */
+@Composable
+fun LibraryStatus() {
+    if (Library.songs.isNotEmpty()) return
+    val scope = rememberCoroutineScope()
+    val st = Library.state
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).glass(RoundedCornerShape(22.dp)).padding(16.dp)) {
+        when (st) {
+            is LibState.Loading -> T("بيحمّل الأغاني من السيرفر…", 15, true)
+            is LibState.Ok -> {
+                T("الكتالوج فاضي", 16, true)
+                T("ارفع أغاني من لوحة الإضافة وهتظهر هنا.", 13, color = Soft)
+            }
+            is LibState.Error -> {
+                T("مقدرتش أجيب الأغاني", 16, true, Pink)
+                Spacer(Modifier.height(4.dp))
+                T(st.message, 13, color = Soft)
+                if (st.raw != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Ltr { T(st.raw, 11, color = Soft, maxLines = 6) }
+                }
+            }
+        }
+        if (st !is LibState.Loading) {
+            Spacer(Modifier.height(10.dp))
+            Box(
+                Modifier.clip(RoundedCornerShape(18.dp)).background(Pink)
+                    .clickable { scope.launch { Library.reload() } }
+                    .padding(horizontal = 18.dp, vertical = 7.dp),
+            ) { T("حاول تاني", 13, true, Deep) }
+        }
     }
 }
 
@@ -108,6 +145,7 @@ fun SplashScreen(prefs: Prefs, onStart: () -> Unit) {
 
 @Composable
 fun HomeScreen(prefs: Prefs, player: PlayerState, onTab: (Int) -> Unit, onSettings: () -> Unit) {
+    val songs = Library.songs
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 220.dp),
@@ -138,11 +176,12 @@ fun HomeScreen(prefs: Prefs, player: PlayerState, onTab: (Int) -> Unit, onSettin
         } else {
             item { Spacer(Modifier.height(16.dp)) }
         }
+        item { LibraryStatus() }
         item {
             Column(Modifier.fillMaxWidth().panel(RoundedCornerShape(24.dp), 1f).padding(14.dp)) {
                 T("شغّلت مؤخراً", 17, true)
                 Spacer(Modifier.height(10.dp))
-                Demo.songs.take(6).chunked(2).forEach { pair ->
+                songs.take(6).chunked(2).forEach { pair ->
                     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         pair.forEach { s ->
                             Row(
@@ -164,7 +203,7 @@ fun HomeScreen(prefs: Prefs, player: PlayerState, onTab: (Int) -> Unit, onSettin
             T("أحدث الإضافات", 17, true)
             Spacer(Modifier.height(10.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(Demo.songs.takeLast(6)) { s ->
+                items(songs.takeLast(6)) { s ->
                     Column(Modifier.width(120.dp).clickable { player.play(s) }) {
                         Cover(s, 120.dp, 18.dp)
                         Spacer(Modifier.height(6.dp))
@@ -206,6 +245,7 @@ private val categories = listOf(
 
 @Composable
 fun SearchScreen(player: PlayerState) {
+    val songs = Library.songs
     var q by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 18.dp)) {
         T("البحث", 26, true, modifier = Modifier.padding(top = 8.dp))
@@ -232,6 +272,7 @@ fun SearchScreen(player: PlayerState) {
             },
         )
         Spacer(Modifier.height(16.dp))
+        LibraryStatus()
         if (q.isBlank()) {
             T("تصفّح الكل", 17, true)
             Spacer(Modifier.height(10.dp))
@@ -246,7 +287,7 @@ fun SearchScreen(player: PlayerState) {
                 }
             }
         } else {
-            val res = Demo.songs.filter {
+            val res = songs.filter {
                 it.title.contains(q.trim()) || it.artist.contains(q.trim()) || it.album.contains(q.trim())
             }
             if (res.isEmpty()) {
@@ -265,6 +306,7 @@ fun SearchScreen(player: PlayerState) {
 
 @Composable
 fun LibraryScreen(prefs: Prefs, player: PlayerState) {
+    val songs = Library.songs
     val tabs = listOf("قوائم", "ألبومات", "فنانين", "تحميلات")
     var tab by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 18.dp)) {
@@ -303,14 +345,14 @@ fun LibraryScreen(prefs: Prefs, player: PlayerState) {
                         }
                     }
                 }
-                items(Demo.songs.take(5)) { SongRow(it, player) }
+                items(songs.take(5)) { SongRow(it, player) }
             }
             1 -> LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 220.dp),
             ) {
-                items(Demo.songs.map { it.album }.distinct()) { al ->
-                    val s = Demo.songs.first { it.album == al }
+                items(songs.map { it.album }.filter { it.isNotBlank() }.distinct()) { al ->
+                    val s = songs.first { it.album == al }
                     Row(
                         Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp)).padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -319,7 +361,7 @@ fun LibraryScreen(prefs: Prefs, player: PlayerState) {
                         Spacer(Modifier.width(12.dp))
                         Column {
                             T(al, 15, true)
-                            T("${Demo.songs.count { it.album == al }} أغاني", 12, color = Soft)
+                            T("${songs.count { it.album == al }} أغاني", 12, color = Soft)
                         }
                     }
                 }
@@ -328,8 +370,8 @@ fun LibraryScreen(prefs: Prefs, player: PlayerState) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 220.dp),
             ) {
-                items(Demo.songs.map { it.artist }.distinct()) { a ->
-                    val s = Demo.songs.first { it.artist == a }
+                items(songs.map { it.artist }.filter { it.isNotBlank() }.distinct()) { a ->
+                    val s = songs.first { it.artist == a }
                     Row(
                         Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp)).padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -363,7 +405,11 @@ fun LibraryScreen(prefs: Prefs, player: PlayerState) {
 
 @Composable
 fun RoomsScreen(prefs: Prefs, player: PlayerState) {
-    val votes = remember { mutableStateMapOf<Int, Int>().apply { put(3, 7); put(5, 4); put(8, 2) } }
+    val songs = Library.songs
+    val votes = remember { mutableStateMapOf<String, Int>() }
+    LaunchedEffect(songs) {
+        if (votes.isEmpty()) songs.take(3).forEachIndexed { i, s -> votes[s.id] = listOf(7, 4, 2)[i] }
+    }
     var invited by remember { mutableStateOf(false) }
     val names = listOf("سارة", "منى", "كريم", "ياسمين")
     LazyColumn(
@@ -401,11 +447,11 @@ fun RoomsScreen(prefs: Prefs, player: PlayerState) {
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 names.forEachIndexed { i, n ->
-                    val s = Demo.songs[i]
+                    val s = songs.getOrNull(i)
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(
                             Modifier.size(46.dp).clip(CircleShape)
-                                .background(Brush.linearGradient(listOf(s.c1, s.c2)))
+                                .background(Brush.linearGradient(listOf(s?.c1 ?: Pink, s?.c2 ?: Violet)))
                                 .border(2.dp, Color.White.copy(alpha = 0.5f), CircleShape),
                         )
                         T(n, 11, color = Soft)
@@ -419,7 +465,7 @@ fun RoomsScreen(prefs: Prefs, player: PlayerState) {
             Spacer(Modifier.height(8.dp))
         }
         items(votes.keys.sorted()) { id ->
-            val s = Demo.songs.first { it.id == id }
+            val s = songs.firstOrNull { it.id == id } ?: return@items
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 8.dp).glass(RoundedCornerShape(16.dp)).padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -497,7 +543,13 @@ fun PlayerScreen(prefs: Prefs, player: PlayerState, onClose: () -> Unit, onRooms
                     Modifier.size(260.dp).clip(RoundedCornerShape(28.dp))
                         .background(Brush.linearGradient(listOf(s.c1, s.c2))),
                     contentAlignment = Alignment.Center,
-                ) { Box(Modifier.size(110.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))) }
+                ) {
+                    if (s.coverUrl.isNullOrBlank()) {
+                        Box(Modifier.size(110.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)))
+                    } else {
+                        CoverImage(s.coverUrl, Modifier.fillMaxSize())
+                    }
+                }
                 if (prefs.mode == 0) {
                     ChibiSeat(
                         if (player.playing) Seat.LEDGE else Seat.HUG,
@@ -511,6 +563,7 @@ fun PlayerScreen(prefs: Prefs, player: PlayerState, onClose: () -> Unit, onRooms
             T(s.title, 22, true, align = TextAlign.Center, maxLines = 1)
             T(s.artist, 14, color = Soft, align = TextAlign.Center, maxLines = 1)
             Spacer(Modifier.height(10.dp))
+            val total = if (player.durationMs > 0) (player.durationMs / 1000).toInt() else s.seconds
             Ltr {
                 Column(Modifier.fillMaxWidth()) {
                     Box(
@@ -522,8 +575,8 @@ fun PlayerScreen(prefs: Prefs, player: PlayerState, onClose: () -> Unit, onRooms
                         Box(Modifier.fillMaxWidth(player.progress.coerceIn(0.001f, 1f)).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Pink))
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        T(fmt((player.progress * s.seconds).toInt()), 12, color = Soft)
-                        T("-" + fmt(((1f - player.progress) * s.seconds).toInt()), 12, color = Soft)
+                        T(fmt((player.progress * total).toInt()), 12, color = Soft)
+                        T("-" + fmt(((1f - player.progress) * total).toInt()), 12, color = Soft)
                     }
                 }
             }
@@ -565,6 +618,8 @@ fun PlayerScreen(prefs: Prefs, player: PlayerState, onClose: () -> Unit, onRooms
 
 @Composable
 fun SettingsScreen(prefs: Prefs, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var address by remember { mutableStateOf(prefs.serverUrl) }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Mid, Deep)))) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
@@ -608,8 +663,47 @@ fun SettingsScreen(prefs: Prefs, onClose: () -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp)).padding(16.dp)) {
+                T("عنوان السيرفر", 17, true)
+                T("لو السيرفر على نفس الجوال سيبه localhost. لو على جوال تاني اكتب عنوانه، مثلاً http://192.168.1.5:8080", 12, color = Soft)
+                Spacer(Modifier.height(10.dp))
+                Ltr {
+                    BasicTextField(
+                        value = address,
+                        onValueChange = { address = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = Color.White, fontFamily = Cairo, fontSize = 15.sp),
+                        cursorBrush = SolidColor(Pink),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(14.dp)).padding(12.dp),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(18.dp)).background(Pink)
+                            .clickable {
+                                prefs.updateServer(address)
+                                address = prefs.serverUrl
+                                scope.launch { Library.load(prefs.serverUrl) }
+                            }
+                            .padding(horizontal = 18.dp, vertical = 7.dp),
+                    ) { T("حفظ وتحديث", 13, true, Deep) }
+                    Spacer(Modifier.width(12.dp))
+                    val st = Library.state
+                    T(
+                        when (st) {
+                            is LibState.Loading -> "بيتصل…"
+                            is LibState.Ok -> "متصل: ${Library.songs.size} أغنية"
+                            is LibState.Error -> st.message
+                        },
+                        12, color = Soft, modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp)).padding(16.dp)) {
                 T("عن النسخة", 16, true)
-                T("النسخة التجريبية 0.1. الأغاني والأسماء تجريبية والتشغيل محاكاة لحد ما نربط الكتالوج والسيرفر.", 12, color = Soft)
+                T("النسخة التجريبية 0.2. الأغاني بتتحمّل من السيرفر والتشغيل حقيقي، وبيكمّل في الخلفية.", 12, color = Soft)
             }
         }
     }

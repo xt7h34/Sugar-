@@ -1,103 +1,188 @@
 package com.shugar
 
+import android.content.ComponentName
 import android.content.Context
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.SnapshotStateList
-import androidx.compose.ui.graphics.Color
+import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.delay
 
-/** One song of the catalog. In this first build the catalog is demo data (no audio yet). */
-data class Song(
-    val id: Int,
-    val title: String,
-    val artist: String,
-    val album: String,
-    val c1: Color,
-    val c2: Color,
-    val seconds: Int,
-)
-
-object Demo {
-    private fun s(id: Int, t: String, a: String, al: String, c1: Long, c2: Long, sec: Int) =
-        Song(id, t, a, al, Color(c1), Color(c2), sec)
-
-    val songs: List<Song> = listOf(
-        s(1, "ليلة نجوم", "فنان تجريبي", "ألبوم الليل", 0xFFFF6FB5, 0xFF7A4CFF, 214),
-        s(2, "سكر زيادة", "فنانة تجريبية", "حلويات", 0xFFFFA06B, 0xFFFF6FB5, 187),
-        s(3, "غرفة وردية", "فنان تجريبي", "ألبوم الليل", 0xFF7A4CFF, 0xFF2B1553, 242),
-        s(4, "مصاصة", "فرقة تجريبية", "حلويات", 0xFFFF6FB5, 0xFFFFD36B, 175),
-        s(5, "نجمة في الشعر", "فنانة تجريبية", "تجاعيد", 0xFFFFD36B, 0xFFFF6FB5, 203),
-        s(6, "سماعات كبيرة", "فرقة تجريبية", "تجاعيد", 0xFF6BD6FF, 0xFF7A4CFF, 228),
-        s(7, "أرجوحة", "فنان تجريبي", "حافة الكارت", 0xFFFF8FD0, 0xFF5B3CC4, 196),
-        s(8, "ضحكة", "فنانة تجريبية", "حافة الكارت", 0xFFFFB86B, 0xFFFF5FA2, 168),
-        s(9, "تحميل 100%", "فرقة تجريبية", "إشارات", 0xFF8A6BFF, 0xFFFF6FB5, 251),
-        s(10, "بريق", "فنان تجريبي", "إشارات", 0xFFFF6FB5, 0xFF3B1E7A, 190),
-        s(11, "نوم هادي", "فنانة تجريبية", "تجاعيد", 0xFF4B3A8F, 0xFF1D1038, 260),
-        s(12, "فرحانة", "فرقة تجريبية", "حلويات", 0xFFFFD36B, 0xFFFF7AB8, 181),
+private fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
+    .setMediaId(id)
+    .setUri(audioUrl)
+    .setMediaMetadata(
+        MediaMetadata.Builder()
+            .setTitle(title)
+            .setArtist(artist)
+            .setAlbumTitle(album)
+            .apply { coverUrl?.let { setArtworkUri(Uri.parse(it)) } }
+            .build()
     )
-}
+    .build()
 
-/** Playback state. The progress is simulated for now: real streaming comes with the server. */
-class PlayerState {
+/**
+ * What the screens see about playback. The real work happens in [PlaybackService]; this class
+ * talks to it through a MediaController and mirrors its state for Compose.
+ */
+class PlayerState(private val app: Context) {
     var current by mutableStateOf<Song?>(null)
     var playing by mutableStateOf(false)
     var progress by mutableFloatStateOf(0f)
-    val liked: SnapshotStateList<Int> = mutableStateListOf()
+    var durationMs by mutableLongStateOf(0L)
+    val liked: SnapshotStateList<String> = mutableStateListOf()
+
+    private val sp = app.getSharedPreferences("shugar", Context.MODE_PRIVATE)
+    private var controller: MediaController? = null
+    private var future: ListenableFuture<MediaController>? = null
+    private var pending: Song? = null
+    private var queueIds: List<String> = emptyList()
+    private var wantId: String? = null
+    private var wantUntil = 0L
+
+    private val listener = object : Player.Listener {
+        override fun onPlayerError(error: PlaybackException) {
+            controller?.pause()
+            playing = false
+            Toast.makeText(app, "تعذّر تشغيل الأغنية (${error.errorCodeName})", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    init {
+        liked.addAll(sp.getStringSet("liked", emptySet()) ?: emptySet())
+        val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
+        val f = MediaController.Builder(app, token).buildAsync()
+        future = f
+        f.addListener({
+            val c = try { f.get() } catch (e: Exception) { null }
+            if (c != null) {
+                controller = c
+                c.addListener(listener)
+                val p = pending
+                pending = null
+                if (p != null) play(p)
+                refresh()
+            }
+        }, ContextCompat.getMainExecutor(app))
+    }
+
+    /** Called a few times a second to mirror the player's state. */
+    fun refresh() {
+        val c = controller ?: return
+        val id = c.currentMediaItem?.mediaId
+        // Right after a tap, the controller can still report the old song for a moment: wait for it.
+        val blocked = wantId != null && id != wantId && System.currentTimeMillis() < wantUntil
+        if (id == wantId) wantId = null
+        if (blocked) return
+        if (id != null && current?.id != id) {
+            val found = Library.songs.firstOrNull { it.id == id }
+            if (found != null) {
+                current = found
+                durationMs = 0L
+                progress = 0f
+            }
+        }
+        playing = c.playWhenReady
+        val d = c.duration
+        if (d > 0) durationMs = d
+        progress = if (durationMs > 0) (c.currentPosition.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    }
 
     fun play(s: Song) {
-        if (current?.id != s.id) {
+        val c = controller
+        if (c == null) {
+            pending = s
             current = s
-            progress = 0f
+            playing = true
+            return
         }
+        val list = Library.songs
+        val idx = list.indexOfFirst { it.id == s.id }
+        if (idx < 0) return
+        if (c.currentMediaItem?.mediaId == s.id) {
+            if (c.playbackState == Player.STATE_IDLE) c.prepare()
+            c.play()
+        } else {
+            val ids = list.map { it.id }
+            if (ids != queueIds) {
+                c.setMediaItems(list.map { it.toMediaItem() }, idx, 0L)
+                queueIds = ids
+            } else {
+                c.seekTo(idx, 0L)
+            }
+            c.prepare()
+            c.play()
+        }
+        current = s
+        wantId = s.id
+        wantUntil = System.currentTimeMillis() + 2000
+        durationMs = 0L
+        progress = 0f
         playing = true
     }
 
     fun toggle() {
-        if (current != null) playing = !playing
+        val c = controller ?: return
+        if (current == null) return
+        if (c.playWhenReady) c.pause() else c.play()
+        playing = c.playWhenReady
     }
 
-    private fun index(): Int = Demo.songs.indexOfFirst { it.id == current?.id }
+    fun next() { controller?.seekToNextMediaItem() }
 
-    fun next() {
-        val i = index()
-        play(Demo.songs[(i + 1).mod(Demo.songs.size)])
-        progress = 0f
-    }
-
-    fun prev() {
-        val i = index()
-        play(Demo.songs[(i - 1).mod(Demo.songs.size)])
-        progress = 0f
-    }
+    fun prev() { controller?.seekToPreviousMediaItem() }
 
     fun seek(f: Float) {
-        progress = f.coerceIn(0f, 1f)
+        val c = controller ?: return
+        if (durationMs <= 0) return
+        val p = f.coerceIn(0f, 1f)
+        c.seekTo((p * durationMs).toLong())
+        progress = p
     }
 
-    fun toggleLike(id: Int) {
+    fun toggleLike(id: String) {
         if (liked.contains(id)) liked.remove(id) else liked.add(id)
+        sp.edit().putStringSet("liked", liked.toSet()).apply()
+    }
+
+    fun release() {
+        controller?.removeListener(listener)
+        future?.let { MediaController.releaseFuture(it) }
+        controller = null
+        future = null
     }
 }
 
 @Composable
 fun PlayerTicker(p: PlayerState) {
-    val cur = p.current
-    LaunchedEffect(p.playing, cur?.id) {
-        while (p.playing) {
-            delay(200)
-            val s = p.current ?: break
-            p.progress += 0.2f / s.seconds
-            if (p.progress >= 1f) p.next()
+    LaunchedEffect(Unit) {
+        while (true) {
+            p.refresh()
+            delay(250)
         }
     }
 }
 
-/** Shugar's look settings, kept on the phone. mode: 0 = full, 1 = face only, 2 = off. */
+/** Shugar's look settings and the server address, kept on the phone. mode: 0 = full, 1 = face only, 2 = off. */
 class Prefs(ctx: Context) {
+    companion object {
+        const val DEFAULT_SERVER = "http://localhost:8080"
+    }
+
     private val sp = ctx.getSharedPreferences("shugar", Context.MODE_PRIVATE)
     var mode by mutableIntStateOf(sp.getInt("mode", 0))
         private set
     var reduce by mutableStateOf(sp.getBoolean("reduce", false))
+        private set
+    var serverUrl by mutableStateOf(sp.getString("server", DEFAULT_SERVER) ?: DEFAULT_SERVER)
         private set
 
     fun updateMode(v: Int) {
@@ -108,5 +193,10 @@ class Prefs(ctx: Context) {
     fun updateReduce(v: Boolean) {
         reduce = v
         sp.edit().putBoolean("reduce", v).apply()
+    }
+
+    fun updateServer(v: String) {
+        serverUrl = Api.normalize(v)
+        sp.edit().putString("server", serverUrl).apply()
     }
 }

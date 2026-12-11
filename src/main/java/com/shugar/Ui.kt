@@ -9,6 +9,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -110,6 +115,15 @@ fun Background() {
     }
 }
 
+/** A picture from the server (cover art). Shows nothing until it is downloaded. */
+@Composable
+fun CoverImage(url: String?, modifier: Modifier = Modifier) {
+    if (url.isNullOrBlank()) return
+    var bmp by remember(url) { mutableStateOf(CoverCache.peek(url)) }
+    LaunchedEffect(url) { if (bmp == null) bmp = CoverCache.load(url) }
+    bmp?.let { Image(it, null, modifier, contentScale = ContentScale.Crop) }
+}
+
 @Composable
 fun Cover(song: Song, size: Dp, radius: Dp = 14.dp, modifier: Modifier = Modifier) {
     Box(
@@ -117,7 +131,7 @@ fun Cover(song: Song, size: Dp, radius: Dp = 14.dp, modifier: Modifier = Modifie
             .size(size)
             .clip(RoundedCornerShape(radius))
             .background(Brush.linearGradient(listOf(song.c1, song.c2)))
-    )
+    ) { CoverImage(song.coverUrl, Modifier.fillMaxSize()) }
 }
 
 @Composable
