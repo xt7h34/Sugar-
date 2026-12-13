@@ -52,14 +52,18 @@ fun ShugarApp(prefs: Prefs) {
     var tab by remember { mutableIntStateOf(0) }
     var showPlayer by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    val stack = remember { mutableStateListOf<Detail>() }
 
-    BackHandler(enabled = showPlayer || showSettings) {
-        if (showSettings) showSettings = false else showPlayer = false
+    BackHandler(enabled = showPlayer || showSettings || stack.isNotEmpty()) {
+        if (showSettings) showSettings = false
+        else if (showPlayer) showPlayer = false
+        else stack.removeAt(stack.lastIndex)
     }
 
     CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Rtl,
         LocalContentColor provides Color.White,
+        LocalOpen provides { d -> stack.add(d) },
     ) {
         Box(Modifier.fillMaxSize()) {
             Background()
@@ -69,7 +73,12 @@ fun ShugarApp(prefs: Prefs) {
                 LoginScreen(prefs)
             } else {
                 Box(Modifier.fillMaxSize()) {
-                    when (tab) {
+                    val top = stack.lastOrNull()
+                    if (top is Detail.Artist) {
+                        ArtistScreen(top.id, player) { stack.removeAt(stack.lastIndex) }
+                    } else if (top is Detail.Album) {
+                        AlbumScreen(top.id, player) { stack.removeAt(stack.lastIndex) }
+                    } else when (tab) {
                         0 -> HomeScreen(prefs, player, { tab = it }, { showSettings = true })
                         1 -> SearchScreen(player)
                         2 -> LibraryScreen(prefs, player)
@@ -80,7 +89,7 @@ fun ShugarApp(prefs: Prefs) {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         MiniPlayer(player) { showPlayer = true }
-                        NavBar(tab) { tab = it }
+                        NavBar(tab) { tab = it; stack.clear() }
                     }
                 }
                 if (showPlayer && player.current != null) {

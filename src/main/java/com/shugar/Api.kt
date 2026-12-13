@@ -34,7 +34,17 @@ data class Song(
     val seconds: Int,
     val audioUrl: String,
     val coverUrl: String?,
+    val artistId: Int? = null,
+    val albumId: Int? = null,
+    val sugar: Boolean = false,      // uploaded by a Sugar Artist
+    val hasLyrics: Boolean = false,
 )
+
+data class ArtistInfo(val id: Int, val name: String, val bio: String, val sugar: Boolean)
+data class AlbumInfo(val id: Int, val title: String, val artist: String, val cover: String?, val count: Int = 0)
+data class SearchResult(val songs: List<Song>, val artists: List<ArtistInfo>, val albums: List<AlbumInfo>)
+data class ArtistPage(val artist: ArtistInfo, val songs: List<Song>, val albums: List<AlbumInfo>)
+data class AlbumPage(val album: AlbumInfo, val artist: ArtistInfo?, val songs: List<Song>)
 
 sealed interface LibState {
     data object Loading : LibState
@@ -47,6 +57,8 @@ object Library {
     var songs by mutableStateOf<List<Song>>(emptyList())
         private set
     var state by mutableStateOf<LibState>(LibState.Loading)
+        private set
+    var artists by mutableStateOf<List<ArtistInfo>>(emptyList())
         private set
     var base: String = Prefs.DEFAULT_SERVER
         private set
@@ -67,6 +79,7 @@ object Library {
         try {
             songs = Api.parseCatalog(base, text)
             state = LibState.Ok
+            try { artists = withContext(Dispatchers.IO) { Api.artists(base) } } catch (e: Exception) { /* optional */ }
         } catch (e: Exception) {
             state = LibState.Error("السيرفر رد بس الرد مش بالشكل اللي التطبيق متوقعه.", text.take(400))
         }
@@ -221,8 +234,72 @@ object Api {
             c1 = palette[(id.hashCode() and 0x7fffffff) % palette.size].first,
             c2 = palette[(id.hashCode() and 0x7fffffff) % palette.size].second,
             seconds = seconds(o), audioUrl = audio, coverUrl = cover,
+            artistId = (o.opt("artistId") as? Number)?.toInt(),
+            albumId = (o.opt("albumId") as? Number)?.toInt(),
+            sugar = text(first(o, "source")) == "artist",
+            hasLyrics = o.optBoolean("hasLyrics", false),
         )
     }
+
+    fun songsFrom(base: String, arr: JSONArray?): List<Song> {
+        if (arr == null) return emptyList()
+        return (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { parseSong(base, it) } }
+    }
+
+    private fun artistOf(o: JSONObject) = ArtistInfo(o.optInt("id"), o.optString("name"), o.optString("bio"), o.optBoolean("sugar"))
+    // org.json turns a JSON null into the text "null", so nullable strings are read through here.
+    private fun nullableString(o: JSONObject, key: String): String? =
+        if (o.isNull(key)) null else o.optString(key).ifBlank { null }
+
+    @Suppress("UNUSED_PARAMETER")
+    private fun albumOf(o: JSONObject, base: String) = AlbumInfo(
+        o.optInt("id"), o.optString("title"), o.optString("artist"),
+        nullableString(o, "cover"), o.optInt("count"),
+    )
+
+    /** Everything below runs on a background thread. */
+    fun artists(base: String): List<ArtistInfo> {
+        val arr = getJson("$base/api/artists").optJSONArray("artists") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(::artistOf) }
+    }
+
+    fun artistPage(base: String, id: Int): ArtistPage {
+        val j = getJson("$base/api/artists/$id")
+        val albums = j.optJSONArray("albums")
+        return ArtistPage(
+            artistOf(j.getJSONObject("artist")),
+            songsFrom(base, j.optJSONArray("songs")),
+            if (albums == null) emptyList() else (0 until albums.length()).mapNotNull { albums.optJSONObject(it)?.let { o -> albumOf(o, base) } },
+        )
+    }
+
+    fun albumPage(base: String, id: Int): AlbumPage {
+        val j = getJson("$base/api/albums/$id")
+        val al = j.getJSONObject("album")
+        val artist = al.optJSONObject("artist")
+        return AlbumPage(
+            AlbumInfo(al.optInt("id"), al.optString("title"), artist?.optString("name") ?: "", nullableString(al, "cover")),
+            artist?.let(::artistOf),
+            songsFrom(base, j.optJSONArray("songs")),
+        )
+    }
+
+    fun search(base: String, q: String): SearchResult {
+        val j = getJson("$base/api/search?q=" + java.net.URLEncoder.encode(q, "UTF-8"))
+        val ar = j.optJSONArray("artists")
+        val al = j.optJSONArray("albums")
+        return SearchResult(
+            songsFrom(base, j.optJSONArray("songs")),
+            if (ar == null) emptyList() else (0 until ar.length()).mapNotNull { ar.optJSONObject(it)?.let(::artistOf) },
+            if (al == null) emptyList() else (0 until al.length()).mapNotNull { al.optJSONObject(it)?.let { o -> albumOf(o, base) } },
+        )
+    }
+
+    /** Arabic-friendly matching: ignores diacritics, tatweel and the usual spelling variants. */
+    fun normAr(s: String): String = s.lowercase()
+        .replace(Regex("[\\u064B-\\u065F\\u0670\\u0640]"), "")
+        .replace(Regex("[أإآٱ]"), "ا").replace('ى', 'ي').replace('ة', 'ه').replace('ؤ', 'و').replace('ئ', 'ي')
+        .replace(Regex("\\s+"), " ").trim()
 
     private val palette = listOf(
         Color(0xFFFF6FB5) to Color(0xFF7A4CFF),

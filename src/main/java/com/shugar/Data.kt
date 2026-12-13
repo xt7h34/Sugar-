@@ -44,6 +44,8 @@ class PlayerState(private val app: Context) {
     private var controller: MediaController? = null
     private var future: ListenableFuture<MediaController>? = null
     private var pending: Song? = null
+    private var pendingList: List<Song>? = null
+    private var queueSongs: List<Song> = emptyList()
     private var queueIds: List<String> = emptyList()
     private var wantId: String? = null
     private var loggedId: String? = null
@@ -70,8 +72,10 @@ class PlayerState(private val app: Context) {
                 controller = c
                 c.addListener(listener)
                 val p = pending
+                val pl = pendingList
                 pending = null
-                if (p != null) play(p)
+                pendingList = null
+                if (p != null) play(p, pl ?: Library.songs)
                 refresh()
             }
         }, ContextCompat.getMainExecutor(app))
@@ -86,7 +90,7 @@ class PlayerState(private val app: Context) {
         if (id == wantId) wantId = null
         if (blocked) return
         if (id != null && current?.id != id) {
-            val found = Library.songs.firstOrNull { it.id == id }
+            val found = queueSongs.firstOrNull { it.id == id } ?: Library.songs.firstOrNull { it.id == id }
             if (found != null) {
                 current = found
                 loggedId = null
@@ -110,15 +114,16 @@ class PlayerState(private val app: Context) {
         }
     }
 
-    fun play(s: Song) {
+    /** Plays [s]; the songs of [list] become the queue (next / previous move inside it). */
+    fun play(s: Song, list: List<Song> = Library.songs) {
         val c = controller
         if (c == null) {
             pending = s
+            pendingList = list
             current = s
             playing = true
             return
         }
-        val list = Library.songs
         val idx = list.indexOfFirst { it.id == s.id }
         if (idx < 0) return
         if (c.currentMediaItem?.mediaId == s.id) {
@@ -129,6 +134,7 @@ class PlayerState(private val app: Context) {
             if (ids != queueIds) {
                 c.setMediaItems(list.map { it.toMediaItem() }, idx, 0L)
                 queueIds = ids
+                queueSongs = list
             } else {
                 c.seekTo(idx, 0L)
             }
@@ -149,6 +155,10 @@ class PlayerState(private val app: Context) {
         if (current == null) return
         if (c.playWhenReady) c.pause() else c.play()
         playing = c.playWhenReady
+    }
+
+    fun seekMs(ms: Long) {
+        controller?.seekTo(ms.coerceAtLeast(0))
     }
 
     fun next() { controller?.seekToNextMediaItem() }

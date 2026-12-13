@@ -37,7 +37,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private fun fmt(sec: Int): String = "%d:%02d".format(sec / 60, sec % 60)
 
@@ -50,13 +53,13 @@ fun IconBtn(icon: ImageVector, size: Dp = 44.dp, tint: Color = Color.White, onCl
 }
 
 @Composable
-fun SongRow(song: Song, player: PlayerState, modifier: Modifier = Modifier) {
+fun SongRow(song: Song, player: PlayerState, queue: List<Song>? = null, modifier: Modifier = Modifier) {
     val now = player.current?.id == song.id
     Row(
         modifier
             .fillMaxWidth()
             .glass(RoundedCornerShape(16.dp), if (now) 0.18f else 0.08f)
-            .clickable { player.play(song) }
+            .clickable { player.play(song, queue ?: Library.songs) }
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -146,6 +149,8 @@ fun SplashScreen(prefs: Prefs, onStart: () -> Unit) {
 @Composable
 fun HomeScreen(prefs: Prefs, player: PlayerState, onTab: (Int) -> Unit, onSettings: () -> Unit) {
     val songs = Library.songs
+    val open = LocalOpen.current
+    val sugarArtists = Library.artists.filter { it.sugar }
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 220.dp),
@@ -213,6 +218,17 @@ fun HomeScreen(prefs: Prefs, player: PlayerState, onTab: (Int) -> Unit, onSettin
                 }
             }
         }
+        if (sugarArtists.isNotEmpty()) {
+            item {
+                Spacer(Modifier.height(18.dp))
+                T("Sugar Artists", 17, true)
+                T("فنانين بيرفعوا أغانيهم بنفسهم", 12, color = Soft)
+                Spacer(Modifier.height(10.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(sugarArtists) { a -> ArtistTile(a) { open(Detail.Artist(a.id)) } }
+                }
+            }
+        }
         item {
             Spacer(Modifier.height(18.dp))
             Row(
@@ -246,7 +262,23 @@ private val categories = listOf(
 @Composable
 fun SearchScreen(player: PlayerState) {
     val songs = Library.songs
+    val open = LocalOpen.current
     var q by remember { mutableStateOf("") }
+    var remote by remember { mutableStateOf<SearchResult?>(null) }
+    // The server answers with songs, artists and albums; until it does, the songs already on the phone are searched.
+    LaunchedEffect(q) {
+        remote = null
+        val query = q.trim()
+        if (query.isEmpty()) return@LaunchedEffect
+        delay(300)
+        remote = try {
+            withContext(Dispatchers.IO) { Api.search(Library.base, query) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 18.dp)) {
         T("البحث", 26, true, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(12.dp))
@@ -287,16 +319,40 @@ fun SearchScreen(player: PlayerState) {
                 }
             }
         } else {
-            val res = songs.filter {
-                it.title.contains(q.trim()) || it.artist.contains(q.trim()) || it.album.contains(q.trim())
-            }
-            if (res.isEmpty()) {
+            val nq = Api.normAr(q)
+            val local = songs.filter { Api.normAr(it.title + " " + it.artist + " " + it.album).contains(nq) }
+            val r = remote
+            val resSongs = r?.songs ?: local
+            val resArtists = r?.artists ?: emptyList()
+            val resAlbums = r?.albums ?: emptyList()
+            if (resSongs.isEmpty() && resArtists.isEmpty() && resAlbums.isEmpty()) {
                 T("مفيش نتيجة لـ \"$q\"", 15, color = Soft)
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(bottom = 220.dp),
-                ) { items(res) { SongRow(it, player) } }
+                ) {
+                    if (resArtists.isNotEmpty()) {
+                        item { T("فنانين", 15, true) }
+                        item {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(resArtists) { a -> ArtistTile(a) { open(Detail.Artist(a.id)) } }
+                            }
+                        }
+                    }
+                    if (resAlbums.isNotEmpty()) {
+                        item { T("ألبومات", 15, true) }
+                        item {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(resAlbums) { al -> AlbumTile(al) { open(Detail.Album(al.id)) } }
+                            }
+                        }
+                    }
+                    if (resSongs.isNotEmpty()) {
+                        if (resArtists.isNotEmpty() || resAlbums.isNotEmpty()) item { T("أغاني", 15, true) }
+                        items(resSongs) { SongRow(it, player, resSongs) }
+                    }
+                }
             }
         }
     }
@@ -307,6 +363,7 @@ fun SearchScreen(player: PlayerState) {
 @Composable
 fun LibraryScreen(prefs: Prefs, player: PlayerState) {
     val songs = Library.songs
+    val open = LocalOpen.current
     val tabs = listOf("قوائم", "ألبومات", "فنانين", "تحميلات")
     var tab by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 18.dp)) {
@@ -354,7 +411,8 @@ fun LibraryScreen(prefs: Prefs, player: PlayerState) {
                 items(songs.map { it.album }.filter { it.isNotBlank() }.distinct()) { al ->
                     val s = songs.first { it.album == al }
                     Row(
-                        Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp)).padding(10.dp),
+                        Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp))
+                            .clickable { s.albumId?.let { open(Detail.Album(it)) } }.padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Cover(s, 56.dp)
@@ -373,7 +431,8 @@ fun LibraryScreen(prefs: Prefs, player: PlayerState) {
                 items(songs.map { it.artist }.filter { it.isNotBlank() }.distinct()) { a ->
                     val s = songs.first { it.artist == a }
                     Row(
-                        Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp)).padding(10.dp),
+                        Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp))
+                            .clickable { s.artistId?.let { open(Detail.Artist(it)) } }.padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -521,6 +580,8 @@ fun MiniPlayer(player: PlayerState, onOpen: () -> Unit) {
 
 @Composable
 fun PlayerScreen(prefs: Prefs, player: PlayerState, onClose: () -> Unit, onRooms: () -> Unit) {
+    var showLyrics by remember { mutableStateOf(false) }
+    val open = LocalOpen.current
     val s = player.current ?: return
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Mid, Deep)))) {
         Column(
@@ -538,7 +599,9 @@ fun PlayerScreen(prefs: Prefs, player: PlayerState, onClose: () -> Unit, onRooms
                     tint = if (player.liked.contains(s.id)) Pink else Color.White,
                 ) { player.toggleLike(s.id) }
             }
-            Box(Modifier.fillMaxWidth().height(490.dp), contentAlignment = Alignment.BottomCenter) {
+            if (showLyrics && s.hasLyrics) {
+                LyricsPanel(s, player, Modifier.fillMaxWidth().height(490.dp).padding(top = 8.dp))
+            } else Box(Modifier.fillMaxWidth().height(490.dp), contentAlignment = Alignment.BottomCenter) {
                 Box(
                     Modifier.size(260.dp).clip(RoundedCornerShape(28.dp))
                         .background(Brush.linearGradient(listOf(s.c1, s.c2))),
@@ -561,7 +624,28 @@ fun PlayerScreen(prefs: Prefs, player: PlayerState, onClose: () -> Unit, onRooms
             }
             Spacer(Modifier.height(16.dp))
             T(s.title, 22, true, align = TextAlign.Center, maxLines = 1)
-            T(s.artist, 14, color = Soft, align = TextAlign.Center, maxLines = 1)
+            T(
+                s.artist, 14, color = Soft, align = TextAlign.Center, maxLines = 1,
+                modifier = Modifier.clickable(enabled = s.artistId != null) {
+                    s.artistId?.let { onClose(); open(Detail.Artist(it)) }
+                }.padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+            if (s.album.isNotBlank()) {
+                T(
+                    s.album, 12, color = Soft.copy(alpha = 0.7f), align = TextAlign.Center, maxLines = 1,
+                    modifier = Modifier.clickable(enabled = s.albumId != null) {
+                        s.albumId?.let { onClose(); open(Detail.Album(it)) }
+                    }.padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+            if (s.hasLyrics) {
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    Modifier.clip(RoundedCornerShape(16.dp))
+                        .background(if (showLyrics) Pink else Color.White.copy(alpha = 0.12f))
+                        .clickable { showLyrics = !showLyrics }.padding(horizontal = 18.dp, vertical = 5.dp),
+                ) { T(if (showLyrics) "الغلاف" else "كلمات", 13, true, if (showLyrics) Deep else Color.White) }
+            }
             Spacer(Modifier.height(10.dp))
             val total = if (player.durationMs > 0) (player.durationMs / 1000).toInt() else s.seconds
             Ltr {
