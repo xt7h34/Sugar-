@@ -200,6 +200,36 @@ class Prefs(ctx: Context) {
     var serverUrl by mutableStateOf(sp.getString("server", DEFAULT_SERVER) ?: DEFAULT_SERVER)
         private set
 
+    /** The Kanade account this phone is signed in to (null = not signed in). */
+    var token by mutableStateOf(sp.getString("token", null))
+        private set
+    var accountName by mutableStateOf(sp.getString("accName", "") ?: "")
+        private set
+    var accountHash by mutableStateOf(sp.getString("accHash", "") ?: "")
+        private set
+    /** Where the accounts live (the Kanade bot's public address). */
+    var botUrl by mutableStateOf(sp.getString("botUrl", BuildConfig.BOT_URL) ?: BuildConfig.BOT_URL)
+        private set
+
+    fun signIn(token: String, name: String, hash: String) {
+        this.token = token
+        accountName = name
+        accountHash = hash
+        sp.edit().putString("token", token).putString("accName", name).putString("accHash", hash).apply()
+    }
+
+    fun signOut() {
+        token = null
+        accountName = ""
+        accountHash = ""
+        sp.edit().remove("token").remove("accName").remove("accHash").apply()
+    }
+
+    fun updateBot(v: String) {
+        botUrl = Api.normalize(v.ifBlank { BuildConfig.BOT_URL })
+        sp.edit().putString("botUrl", botUrl).apply()
+    }
+
     fun updateMode(v: Int) {
         mode = v
         sp.edit().putInt("mode", v).apply()

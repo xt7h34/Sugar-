@@ -18,8 +18,12 @@ android {
         applicationId = "com.shugar"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
+        // The accounts are the Kanade bot's accounts: the app logs in at the bot.
+        buildConfigField("String", "BOT_URL", "\"https://entail-antonym-bankable.ngrok-free.dev\"")
+        // Same Web client id as Candy (the bot checks the token's audience against it).
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"1049344857995-irthfor4kq2u8p6dp4ltq6afkbeqejfr.apps.googleusercontent.com\"")
     }
 
     signingConfigs {
@@ -49,6 +53,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -71,4 +76,7 @@ dependencies {
     implementation("androidx.media3:media3-session:1.10.1")
     implementation("androidx.media3:media3-datasource:1.10.1")
     implementation("androidx.media3:media3-database:1.10.1")
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 }

@@ -20,6 +20,9 @@ import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
 
+/** The bot answered with an error. [message] is the bot's own (Arabic) sentence, ready to show. */
+class AuthException(val status: Int, message: String) : Exception(message)
+
 /** One song of the catalog, as the server describes it. */
 data class Song(
     val id: String,
@@ -112,6 +115,35 @@ object Api {
                 }
             }
             return out.toByteArray()
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** POST a JSON body and read the JSON answer. Run on a background thread. */
+    fun postJson(url: String, body: JSONObject, token: String? = null): JSONObject = jsonCall("POST", url, body, token)
+
+    fun getJson(url: String, token: String? = null): JSONObject = jsonCall("GET", url, null, token)
+
+    private fun jsonCall(method: String, url: String, body: JSONObject?, token: String?): JSONObject {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = method
+            c.connectTimeout = 8000
+            c.readTimeout = 20000
+            c.setRequestProperty("Accept", "application/json")
+            c.setRequestProperty("ngrok-skip-browser-warning", "1")
+            if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
+            if (body != null) {
+                c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/json")
+                c.outputStream.use { it.write(body.toString().toByteArray()) }
+            }
+            val code = c.responseCode
+            val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+            val json = try { JSONObject(text) } catch (e: Exception) { JSONObject() }
+            if (code !in 200..299) throw AuthException(code, json.optString("error").ifBlank { "خطأ من السيرفر (HTTP $code)" })
+            return json
         } finally {
             c.disconnect()
         }

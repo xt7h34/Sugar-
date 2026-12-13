@@ -47,6 +47,7 @@ fun ShugarApp(prefs: Prefs) {
     PlayerTicker(player)
     DisposableEffect(Unit) { onDispose { player.release() } }
     LaunchedEffect(prefs.serverUrl) { Library.load(prefs.serverUrl) }
+    LaunchedEffect(prefs.token) { if (prefs.token != null) Account.verify(prefs) }
     var started by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
     var showPlayer by remember { mutableStateOf(false) }
@@ -64,6 +65,8 @@ fun ShugarApp(prefs: Prefs) {
             Background()
             if (!started) {
                 SplashScreen(prefs) { started = true }
+            } else if (prefs.token == null) {
+                LoginScreen(prefs)
             } else {
                 Box(Modifier.fillMaxSize()) {
                     when (tab) {

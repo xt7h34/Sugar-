@@ -620,6 +620,7 @@ fun PlayerScreen(prefs: Prefs, player: PlayerState, onClose: () -> Unit, onRooms
 fun SettingsScreen(prefs: Prefs, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var address by remember { mutableStateOf(prefs.serverUrl) }
+    var botAddress by remember { mutableStateOf(prefs.botUrl) }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Mid, Deep)))) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
@@ -631,6 +632,17 @@ fun SettingsScreen(prefs: Prefs, onClose: () -> Unit) {
                 T("الإعدادات", 22, true)
             }
             Spacer(Modifier.height(16.dp))
+            Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp)).padding(16.dp)) {
+                T("الحساب", 17, true)
+                T(if (prefs.accountName.isNotBlank()) prefs.accountName + (if (prefs.accountHash.isNotBlank()) "  ·  " + prefs.accountHash else "") else "داخل بحساب كندا", 13, color = Soft)
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    Modifier.clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.12f))
+                        .clickable { prefs.signOut(); onClose() }
+                        .padding(horizontal = 18.dp, vertical = 7.dp),
+                ) { T("تسجيل الخروج", 13, true) }
+            }
+            Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp)).padding(16.dp)) {
                 T("ظهور شوقر", 17, true)
                 Spacer(Modifier.height(10.dp))
@@ -677,11 +689,27 @@ fun SettingsScreen(prefs: Prefs, onClose: () -> Unit) {
                         modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(14.dp)).padding(12.dp),
                     )
                 }
+                Spacer(Modifier.height(12.dp))
+                T("عنوان الحسابات (بوت كندا)", 14, true)
+                Spacer(Modifier.height(6.dp))
+                Ltr {
+                    BasicTextField(
+                        value = botAddress,
+                        onValueChange = { botAddress = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = Color.White, fontFamily = Cairo, fontSize = 15.sp),
+                        cursorBrush = SolidColor(Pink),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(14.dp)).padding(12.dp),
+                    )
+                }
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier.clip(RoundedCornerShape(18.dp)).background(Pink)
                             .clickable {
+                                prefs.updateBot(botAddress)
+                                botAddress = prefs.botUrl
                                 prefs.updateServer(address)
                                 address = prefs.serverUrl
                                 scope.launch { Library.load(prefs.serverUrl) }
