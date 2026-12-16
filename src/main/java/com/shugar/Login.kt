@@ -3,6 +3,16 @@ package com.shugar
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.net.Uri
+import android.util.Base64
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -103,6 +113,61 @@ object Account {
             )
         }
         save(prefs, r)
+    }
+
+    /** Same rules as the bot's .اسمي command (the bot answers with its own message when the name is refused). */
+    suspend fun changeName(prefs: Prefs, name: String) {
+        val t = prefs.token ?: throw AuthException(401, "سجّل دخولك تاني")
+        val r = withContext(Dispatchers.IO) {
+            Api.postJson(prefs.botUrl + "/me/name", JSONObject().put("name", name.trim()), t)
+        }
+        prefs.signIn(t, r.optString("name", name.trim()), prefs.accountHash)
+    }
+
+    /** Sends the chosen picture to the bot (same endpoint as the picture in Candy and `.بروفايل`). */
+    suspend fun uploadAvatar(ctx: Context, prefs: Prefs, uri: Uri) {
+        val t = prefs.token ?: throw AuthException(401, "سجّل دخولك تاني")
+        withContext(Dispatchers.IO) {
+            val bytes = prepareImage(ctx, uri)
+            Api.postJson(prefs.botUrl + "/me/avatar", JSONObject().put("image", Base64.encodeToString(bytes, Base64.NO_WRAP)), t)
+        }
+        prefs.bumpAvatar()
+    }
+
+    /** The account's current picture (custom, or the WhatsApp one). */
+    suspend fun loadAvatar(prefs: Prefs): ImageBitmap? {
+        val t = prefs.token ?: return null
+        return withContext(Dispatchers.IO) {
+            val bytes = Api.getBytes(prefs.botUrl + "/avatar", 6_000_000, t)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        }
+    }
+
+    // The bot accepts up to 8 MB. A bigger photo is shrunk here, keeping its orientation.
+    private fun prepareImage(ctx: Context, uri: Uri): ByteArray {
+        val raw = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException("مقدرتش أقرا الصورة")
+        if (raw.size <= 7_500_000) return raw
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
+        var sample = 1
+        while (bounds.outWidth / sample > 2400 || bounds.outHeight / sample > 2400) sample *= 2
+        val bmp = BitmapFactory.decodeByteArray(raw, 0, raw.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: throw IllegalStateException("الصورة مش سليمة")
+        val orientation = try {
+            ExifInterface(ByteArrayInputStream(raw)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        } catch (e: Exception) { ExifInterface.ORIENTATION_NORMAL }
+        val degrees = when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+        val out: Bitmap = if (degrees != 0f) {
+            Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, Matrix().apply { postRotate(degrees) }, true)
+        } else bmp
+        val buf = ByteArrayOutputStream()
+        out.compress(Bitmap.CompressFormat.JPEG, 88, buf)
+        return buf.toByteArray()
     }
 
     private fun save(prefs: Prefs, r: JSONObject) {

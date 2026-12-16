@@ -38,11 +38,20 @@ data class Song(
     val albumId: Int? = null,
     val sugar: Boolean = false,      // uploaded by a Sugar Artist
     val hasLyrics: Boolean = false,
+    val kind: Int = 0,               // 0 = song, 1 = podcast episode
+    val showId: Int? = null,         // the podcast an episode belongs to
+    val description: String = "",
+    val date: String = "",
 )
 
 data class ArtistInfo(val id: Int, val name: String, val bio: String, val sugar: Boolean)
 data class AlbumInfo(val id: Int, val title: String, val artist: String, val cover: String?, val count: Int = 0)
-data class SearchResult(val songs: List<Song>, val artists: List<ArtistInfo>, val albums: List<AlbumInfo>)
+data class ShowInfo(
+    val id: Int, val title: String, val author: String, val description: String, val language: String,
+    val category: String, val cover: String?, val episodeCount: Int, val sugar: Boolean,
+)
+data class ShowPage(val show: ShowInfo, val episodes: List<Song>)
+data class SearchResult(val songs: List<Song>, val artists: List<ArtistInfo>, val albums: List<AlbumInfo>, val shows: List<ShowInfo> = emptyList())
 data class ArtistPage(val artist: ArtistInfo, val songs: List<Song>, val albums: List<AlbumInfo>)
 data class AlbumPage(val album: AlbumInfo, val artist: ArtistInfo?, val songs: List<Song>)
 
@@ -59,6 +68,8 @@ object Library {
     var state by mutableStateOf<LibState>(LibState.Loading)
         private set
     var artists by mutableStateOf<List<ArtistInfo>>(emptyList())
+        private set
+    var shows by mutableStateOf<List<ShowInfo>>(emptyList())
         private set
     var base: String = Prefs.DEFAULT_SERVER
         private set
@@ -80,6 +91,7 @@ object Library {
             songs = Api.parseCatalog(base, text)
             state = LibState.Ok
             try { artists = withContext(Dispatchers.IO) { Api.artists(base) } } catch (e: Exception) { /* optional */ }
+            try { shows = withContext(Dispatchers.IO) { Api.shows(base) } } catch (e: Exception) { /* optional */ }
         } catch (e: Exception) {
             state = LibState.Error("السيرفر رد بس الرد مش بالشكل اللي التطبيق متوقعه.", text.take(400))
         }
@@ -110,11 +122,12 @@ object Api {
         }
     }
 
-    fun getBytes(url: String, maxBytes: Int): ByteArray {
+    fun getBytes(url: String, maxBytes: Int, token: String? = null): ByteArray {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 6000
             c.readTimeout = 12000
+            if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
             c.setRequestProperty("ngrok-skip-browser-warning", "1")
             if (c.responseCode != 200) throw IOException("HTTP ${c.responseCode}")
             val out = java.io.ByteArrayOutputStream()
@@ -257,7 +270,39 @@ object Api {
         nullableString(o, "cover"), o.optInt("count"),
     )
 
+    private fun showOf(o: JSONObject) = ShowInfo(
+        o.optInt("id"), o.optString("title"), o.optString("author"), o.optString("description"),
+        o.optString("language"), o.optString("category"), nullableString(o, "cover"),
+        o.optInt("episodeCount"), o.optBoolean("sugar"),
+    )
+
+    private fun episodeSong(show: ShowInfo, o: JSONObject): Song? {
+        val id = o.optInt("id", -1)
+        if (id < 0) return null
+        val streams = o.optJSONObject("streams")
+        val url = streams?.optString("normal")?.ifBlank { null } ?: streams?.optString("high")?.ifBlank { null } ?: return null
+        val pal = palette[(show.id and 0x7fffffff) % palette.size]
+        return Song(
+            id = "ep:$id", title = o.optString("title"), artist = show.title, album = "",
+            c1 = pal.first, c2 = pal.second, seconds = o.optInt("seconds"), audioUrl = url, coverUrl = show.cover,
+            kind = 1, showId = show.id, description = o.optString("description"), date = o.optString("date"),
+        )
+    }
+
     /** Everything below runs on a background thread. */
+    fun shows(base: String): List<ShowInfo> {
+        val arr = getJson("$base/api/podcasts").optJSONArray("shows") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(::showOf) }
+    }
+
+    fun showPage(base: String, id: Int): ShowPage {
+        val j = getJson("$base/api/podcasts/$id")
+        val show = showOf(j.getJSONObject("show"))
+        val arr = j.optJSONArray("episodes")
+        val eps = if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { episodeSong(show, it) } }
+        return ShowPage(show, eps)
+    }
+
     fun artists(base: String): List<ArtistInfo> {
         val arr = getJson("$base/api/artists").optJSONArray("artists") ?: return emptyList()
         return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(::artistOf) }
@@ -288,10 +333,12 @@ object Api {
         val j = getJson("$base/api/search?q=" + java.net.URLEncoder.encode(q, "UTF-8"))
         val ar = j.optJSONArray("artists")
         val al = j.optJSONArray("albums")
+        val sh = j.optJSONArray("shows")
         return SearchResult(
             songsFrom(base, j.optJSONArray("songs")),
             if (ar == null) emptyList() else (0 until ar.length()).mapNotNull { ar.optJSONObject(it)?.let(::artistOf) },
             if (al == null) emptyList() else (0 until al.length()).mapNotNull { al.optJSONObject(it)?.let { o -> albumOf(o, base) } },
+            if (sh == null) emptyList() else (0 until sh.length()).mapNotNull { sh.optJSONObject(it)?.let(::showOf) },
         )
     }
 

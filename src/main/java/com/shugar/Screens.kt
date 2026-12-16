@@ -37,12 +37,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private fun fmt(sec: Int): String = "%d:%02d".format(sec / 60, sec % 60)
+fun fmt(sec: Int): String = "%d:%02d".format(sec / 60, sec % 60)
 
 @Composable
 fun IconBtn(icon: ImageVector, size: Dp = 44.dp, tint: Color = Color.White, onClick: () -> Unit) {
@@ -151,6 +155,7 @@ fun HomeScreen(prefs: Prefs, player: PlayerState, onTab: (Int) -> Unit, onSettin
     val songs = Library.songs
     val open = LocalOpen.current
     val sugarArtists = Library.artists.filter { it.sugar }
+    val resume = player.lastEpisode?.takeIf { player.resumeFraction(it) > 0.02f && !player.isPlayed(it) }
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 220.dp),
@@ -182,6 +187,26 @@ fun HomeScreen(prefs: Prefs, player: PlayerState, onTab: (Int) -> Unit, onSettin
             item { Spacer(Modifier.height(16.dp)) }
         }
         item { LibraryStatus() }
+        if (resume != null) {
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 14.dp).glass(RoundedCornerShape(20.dp))
+                        .clickable { player.play(resume, listOf(resume)) }.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(resume.c1, resume.c2))),
+                    ) { CoverImage(resume.coverUrl, Modifier.fillMaxSize()) }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        T("كمّل من حيث وقفت", 12, color = Pink)
+                        T(resume.title, 14, true, maxLines = 1)
+                        T(resume.artist, 12, color = Soft, maxLines = 1)
+                    }
+                    Icon(Icons.Rounded.PlayArrow, null, tint = Pink, modifier = Modifier.size(32.dp))
+                }
+            }
+        }
         item {
             Column(Modifier.fillMaxWidth().panel(RoundedCornerShape(24.dp), 1f).padding(14.dp)) {
                 T("شغّلت مؤخراً", 17, true)
@@ -218,6 +243,19 @@ fun HomeScreen(prefs: Prefs, player: PlayerState, onTab: (Int) -> Unit, onSettin
                 }
             }
         }
+        if (Library.shows.isNotEmpty()) {
+            item {
+                Spacer(Modifier.height(18.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    T("بودكاست", 17, true, modifier = Modifier.weight(1f))
+                    T("الكل", 13, true, Pink, Modifier.clickable { open(Detail.Podcasts) }.padding(6.dp))
+                }
+                Spacer(Modifier.height(10.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(Library.shows) { sh -> ShowTile(sh) { open(Detail.Show(sh.id)) } }
+                }
+            }
+        }
         if (sugarArtists.isNotEmpty()) {
             item {
                 Spacer(Modifier.height(18.dp))
@@ -251,6 +289,7 @@ fun HomeScreen(prefs: Prefs, player: PlayerState, onTab: (Int) -> Unit, onSettin
 // ---------------------------------------------------------------- search
 
 private val categories = listOf(
+    "بودكاست" to listOf(Color(0xFF7A4CFF), Color(0xFF3B1E7A)),
     "عربي" to listOf(Color(0xFFFF6FB5), Color(0xFF7A4CFF)),
     "جديد" to listOf(Color(0xFF7A4CFF), Color(0xFFFF6FB5)),
     "مشهور" to listOf(Color(0xFF3B1E7A), Color(0xFFFF6FB5)),
@@ -313,7 +352,8 @@ fun SearchScreen(player: PlayerState) {
                     pair.forEach { (name, cols) ->
                         Box(
                             Modifier.weight(1f).height(86.dp).clip(RoundedCornerShape(18.dp))
-                                .background(Brush.linearGradient(cols)).padding(12.dp),
+                                .background(Brush.linearGradient(cols))
+                                .clickable(enabled = name == "بودكاست") { open(Detail.Podcasts) }.padding(12.dp),
                         ) { T(name, 17, true) }
                     }
                 }
@@ -325,7 +365,8 @@ fun SearchScreen(player: PlayerState) {
             val resSongs = r?.songs ?: local
             val resArtists = r?.artists ?: emptyList()
             val resAlbums = r?.albums ?: emptyList()
-            if (resSongs.isEmpty() && resArtists.isEmpty() && resAlbums.isEmpty()) {
+            val resShows = r?.shows ?: emptyList()
+            if (resSongs.isEmpty() && resArtists.isEmpty() && resAlbums.isEmpty() && resShows.isEmpty()) {
                 T("مفيش نتيجة لـ \"$q\"", 15, color = Soft)
             } else {
                 LazyColumn(
@@ -348,8 +389,16 @@ fun SearchScreen(player: PlayerState) {
                             }
                         }
                     }
+                    if (resShows.isNotEmpty()) {
+                        item { T("بودكاست", 15, true) }
+                        item {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(resShows) { sh -> ShowTile(sh) { open(Detail.Show(sh.id)) } }
+                            }
+                        }
+                    }
                     if (resSongs.isNotEmpty()) {
-                        if (resArtists.isNotEmpty() || resAlbums.isNotEmpty()) item { T("أغاني", 15, true) }
+                        if (resArtists.isNotEmpty() || resAlbums.isNotEmpty() || resShows.isNotEmpty()) item { T("أغاني", 15, true) }
                         items(resSongs) { SongRow(it, player, resSongs) }
                     }
                 }
@@ -583,6 +632,10 @@ fun PlayerScreen(prefs: Prefs, player: PlayerState, onClose: () -> Unit, onRooms
     var showLyrics by remember { mutableStateOf(false) }
     val open = LocalOpen.current
     val s = player.current ?: return
+    if (s.kind == 1) {
+        PodcastPlayerView(player, s, onClose)
+        return
+    }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Mid, Deep)))) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
@@ -693,7 +746,9 @@ fun PlayerScreen(prefs: Prefs, player: PlayerState, onClose: () -> Unit, onRooms
                     .clip(RoundedCornerShape(24.dp)).clickable(onClick = onRooms),
                 contentAlignment = Alignment.Center,
             ) { T("ابدأ غرفة استماع", 15, true, Pink) }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
+            SleepRow(player)
+            Spacer(Modifier.height(20.dp))
         }
     }
 }
@@ -705,6 +760,35 @@ fun SettingsScreen(prefs: Prefs, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var address by remember { mutableStateOf(prefs.serverUrl) }
     var botAddress by remember { mutableStateOf(prefs.botUrl) }
+    val ctx = LocalContext.current
+    var nameText by remember { mutableStateOf(prefs.accountName) }
+    var accMsg by remember { mutableStateOf<String?>(null) }
+    var accBusy by remember { mutableStateOf(false) }
+    val avatar by produceState<ImageBitmap?>(null, prefs.avatarVersion, prefs.token) {
+        value = try { Account.loadAvatar(prefs) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+    }
+    fun accRun(block: suspend () -> Unit) {
+        if (accBusy) return
+        accBusy = true
+        accMsg = null
+        scope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                accMsg = Account.explain(e)
+            } finally {
+                accBusy = false
+            }
+        }
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) accRun {
+            Account.uploadAvatar(ctx, prefs, uri)
+            accMsg = "اتغيّرت صورتك"
+        }
+    }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Mid, Deep)))) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
@@ -718,8 +802,58 @@ fun SettingsScreen(prefs: Prefs, onClose: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp)).padding(16.dp)) {
                 T("الحساب", 17, true)
-                T(if (prefs.accountName.isNotBlank()) prefs.accountName + (if (prefs.accountHash.isNotBlank()) "  ·  " + prefs.accountHash else "") else "داخل بحساب كندا", 13, color = Soft)
                 Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(64.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Pink, Violet))),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val img = avatar
+                        if (img != null) Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        else T(prefs.accountName.take(1), 26, true)
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        T(prefs.accountName.ifBlank { "حساب كندا" }, 16, true, maxLines = 1)
+                        if (prefs.accountHash.isNotBlank()) T(prefs.accountHash, 12, color = Soft, maxLines = 1)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                T("الاسم", 13, color = Soft)
+                Spacer(Modifier.height(6.dp))
+                BasicTextField(
+                    value = nameText,
+                    onValueChange = { nameText = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = Color.White, fontFamily = Cairo, fontSize = 15.sp),
+                    cursorBrush = SolidColor(Pink),
+                    modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(14.dp)).padding(12.dp),
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(18.dp)).background(if (accBusy) Color.White.copy(alpha = 0.15f) else Pink)
+                            .clickable(enabled = !accBusy) {
+                                accRun {
+                                    Account.changeName(prefs, nameText)
+                                    nameText = prefs.accountName
+                                    accMsg = "اتغيّر اسمك"
+                                }
+                            }
+                            .padding(horizontal = 16.dp, vertical = 7.dp),
+                    ) { T("حفظ الاسم", 13, true, Deep) }
+                    Box(
+                        Modifier.clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.12f))
+                            .clickable(enabled = !accBusy) { picker.launch("image/*") }
+                            .padding(horizontal = 16.dp, vertical = 7.dp),
+                    ) { T("تغيير الصورة", 13, true) }
+                }
+                val m = accMsg
+                if (m != null) {
+                    Spacer(Modifier.height(8.dp))
+                    T(m, 12, color = Soft)
+                }
+                Spacer(Modifier.height(12.dp))
                 Box(
                     Modifier.clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.12f))
                         .clickable { prefs.signOut(); onClose() }

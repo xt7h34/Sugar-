@@ -78,6 +78,10 @@ fun ShugarApp(prefs: Prefs) {
                         ArtistScreen(top.id, player) { stack.removeAt(stack.lastIndex) }
                     } else if (top is Detail.Album) {
                         AlbumScreen(top.id, player) { stack.removeAt(stack.lastIndex) }
+                    } else if (top is Detail.Show) {
+                        ShowScreen(top.id, player) { stack.removeAt(stack.lastIndex) }
+                    } else if (top is Detail.Podcasts) {
+                        PodcastsScreen { stack.removeAt(stack.lastIndex) }
                     } else when (tab) {
                         0 -> HomeScreen(prefs, player, { tab = it }, { showSettings = true })
                         1 -> SearchScreen(player)

@@ -49,6 +49,8 @@ import org.json.JSONObject
 sealed interface Detail {
     data class Artist(val id: Int) : Detail
     data class Album(val id: Int) : Detail
+    data class Show(val id: Int) : Detail
+    data object Podcasts : Detail
 }
 
 /** Screens call this to open an artist or album page. */
