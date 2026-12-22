@@ -313,8 +313,29 @@ class PlayerState(private val app: Context) {
     }
 
     fun toggleLike(id: String) {
-        if (liked.contains(id)) liked.remove(id) else liked.add(id)
+        val on = !liked.contains(id)
+        if (on) liked.add(0, id) else liked.remove(id)
         sp.edit().putStringSet("liked", liked.toSet()).apply()
+        if (id.toIntOrNull() != null) Shelf.send(JSONObject().put("op", "like").put("songId", id).put("on", on))
+    }
+
+    fun setLikes(ids: List<String>) {
+        liked.clear()
+        liked.addAll(ids)
+        sp.edit().putStringSet("liked", ids.toSet()).apply()
+    }
+
+    /** Adds a song to the queue: right after the current one, or at the end. */
+    fun enqueue(s: Song, next: Boolean) {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0 || current?.kind == 1) {
+            play(s, listOf(s))
+            return
+        }
+        c.addMediaItem(if (next) c.currentMediaItemIndex + 1 else c.mediaItemCount, s.toMediaItem())
+        queueSongs = queueSongs + s
+        queueIds = emptyList() // the queue no longer matches any screen's list
+        Toast.makeText(app, "اتضافت للطابور", Toast.LENGTH_SHORT).show()
     }
 
     fun release() {

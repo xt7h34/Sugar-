@@ -48,6 +48,7 @@ fun ShugarApp(prefs: Prefs) {
         PlayerState(ctx)
     }
     PlayerTicker(player)
+    LaunchedEffect(prefs.token, prefs.serverUrl, Library.state is LibState.Ok) { Shelf.start(ctx, prefs, player) }
     DisposableEffect(Unit) { onDispose { player.release() } }
     LaunchedEffect(prefs.serverUrl) {
         Library.cacheFile = java.io.File(ctx.filesDir, "catalog.json")

@@ -57,7 +57,7 @@ fun IconBtn(icon: ImageVector, size: Dp = 44.dp, tint: Color = Color.White, onCl
 }
 
 @Composable
-fun SongRow(song: Song, player: PlayerState, queue: List<Song>? = null, modifier: Modifier = Modifier) {
+fun SongRow(song: Song, player: PlayerState, queue: List<Song>? = null, modifier: Modifier = Modifier, inPlaylist: Int? = null) {
     val now = player.current?.id == song.id
     Row(
         modifier
@@ -74,6 +74,7 @@ fun SongRow(song: Song, player: PlayerState, queue: List<Song>? = null, modifier
             T(song.artist, 12, color = Soft, maxLines = 1)
         }
         if (song.seconds > 0) T(fmt(song.seconds), 12, color = Soft)
+        if (song.kind == 0) SongMenu(song, player, inPlaylist)
     }
 }
 
@@ -443,29 +444,7 @@ fun LibraryScreen(prefs: Prefs, player: PlayerState) {
         }
         Spacer(Modifier.height(14.dp))
         when (tab) {
-            0 -> LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 220.dp),
-            ) {
-                item {
-                    Row(
-                        Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp)).padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
-                                .background(Brush.linearGradient(listOf(Pink, Violet))),
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Rounded.Favorite, null, tint = Color.White) }
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            T("الأغاني المفضلة", 15, true)
-                            T("${player.liked.size} أغنية", 12, color = Soft)
-                        }
-                    }
-                }
-                items(songs.take(5)) { SongRow(it, player) }
-            }
+            0 -> PlaylistsTab(player)
             1 -> LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 220.dp),
