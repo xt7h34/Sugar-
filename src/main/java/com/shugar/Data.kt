@@ -170,7 +170,7 @@ class PlayerState(private val app: Context) {
         speed = x
     }
 
-    fun setSpeed(x: Float) {
+    fun changeSpeed(x: Float) {
         savedSpeed = x
         sp.edit().putFloat("podSpeed", x).apply()
         val cur = current
