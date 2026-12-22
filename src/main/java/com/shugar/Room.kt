@@ -57,7 +57,9 @@ object Room {
                 }
                 while (isActive) {
                     apply(j, player)
-                    delay(3000)
+                    // ask rarely (the free tunnel counts requests), but right after the song ends
+                    val left = (song?.seconds ?: 180) * 1000L - j.optLong("position")
+                    delay((left + 500).coerceIn(3000L, 10000L))
                     val c = code ?: break
                     try {
                         j = withContext(Dispatchers.IO) { Api.getJson(Library.base + "/api/rooms/$c", prefs.token) }

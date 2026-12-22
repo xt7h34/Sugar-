@@ -363,7 +363,7 @@ fun PlayerTicker(p: PlayerState) {
 /** Shugar's look settings and the server address, kept on the phone. mode: 0 = full, 1 = face only, 2 = off. */
 class Prefs(ctx: Context) {
     companion object {
-        const val DEFAULT_SERVER = "http://localhost:8080"
+        val DEFAULT_SERVER: String = BuildConfig.BOT_URL // one public address serves both
     }
 
     private val sp = ctx.getSharedPreferences("shugar", Context.MODE_PRIVATE)
