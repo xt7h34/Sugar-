@@ -200,6 +200,20 @@ fun HomeScreen(prefs: Prefs, player: PlayerState, onTab: (Int) -> Unit, onSettin
                 }
             }
         }
+        val newSongs = songs.filter { it.artistId != null && "a:${it.artistId}" in Shelf.follows }.take(5)
+        val followedShows = Library.shows.filter { "s:${it.id}" in Shelf.follows }
+        if (newSongs.isNotEmpty() || followedShows.isNotEmpty()) {
+            item {
+                Column(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    T("جديد من اللي بتتابعهم", 17, true)
+                    newSongs.forEach { SongRow(it, player, newSongs) }
+                    followedShows.forEach { sh ->
+                        T("🎙️ ${sh.title}", 14, true, modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp))
+                            .clickable { open(Detail.Show(sh.id)) }.padding(12.dp))
+                    }
+                }
+            }
+        }
         if (resume != null) {
             item {
                 Row(
@@ -485,18 +499,7 @@ fun LibraryScreen(prefs: Prefs, player: PlayerState) {
                     }
                 }
             }
-            else -> Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.TopCenter) {
-                Column(
-                    Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    if (prefs.mode == 0) {
-                        Image(painterResource(R.drawable.sh_sleep), null, Modifier.size(190.dp))
-                    }
-                    T("مفيش تحميلات لسه", 18, true)
-                    T("نزّل أغانيك عشان تسمعها من غير نت", 13, color = Soft, align = TextAlign.Center)
-                }
-            }
+            else -> DownloadsTab(player)
         }
     }
 }

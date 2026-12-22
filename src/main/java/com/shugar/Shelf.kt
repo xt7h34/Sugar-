@@ -32,6 +32,8 @@ data class Playlist(val id: Int, val name: String, val songs: List<String>)
 object Shelf {
     var playlists by mutableStateOf<List<Playlist>>(emptyList())
         private set
+    var follows by mutableStateOf<Set<String>>(emptySet())
+        private set
     private var app: Context? = null
     private var prefs: Prefs? = null
     private var player: PlayerState? = null
@@ -47,11 +49,12 @@ object Shelf {
         if (owner.isNotEmpty() && owner != p.accountHash) {
             // another account (or signed out): drop the previous listener's library
             playlists = emptyList()
+            follows = emptySet()
             pl.setLikes(emptyList())
             sp().edit().remove("shelf").remove("shelfOwner").apply()
         }
         if (p.token == null) return
-        try { sp().getString("shelf", null)?.let { playlists = parse(JSONObject(it)) } } catch (e: Exception) { }
+        try { sp().getString("shelf", null)?.let { val j = JSONObject(it); playlists = parse(j); follows = followsOf(j) } } catch (e: Exception) { }
         val first = sp().getString("shelfOwner", "") != p.accountHash
         send(if (first) JSONObject().put("op", "merge").put("likes", JSONArray(pl.liked.toList())) else null, quiet = true)
     }
@@ -64,6 +67,13 @@ object Shelf {
             Playlist(o.getInt("id"), o.getString("name"), (0 until s.length()).map { s.getString(it) })
         }
     }
+
+    private fun followsOf(j: JSONObject): Set<String> {
+        val a = j.optJSONArray("follows") ?: return emptySet()
+        return (0 until a.length()).map { a.getString(it) }.toSet()
+    }
+
+    fun follow(key: String, on: Boolean) = send(JSONObject().put("op", "follow").put("key", key).put("on", on))
 
     /** Sends one change (or just reads, when [op] is null) and shows what the server answers. */
     fun send(op: JSONObject?, quiet: Boolean = false, done: String? = null) {
@@ -78,6 +88,7 @@ object Shelf {
                 }
                 if (p.token != token) return@launch
                 playlists = parse(j)
+                follows = followsOf(j)
                 val l = j.getJSONArray("likes")
                 player?.setLikes((0 until l.length()).map { l.getString(it) })
                 sp().edit().putString("shelf", j.toString()).putString("shelfOwner", owner).apply()
@@ -117,6 +128,8 @@ fun SongMenu(song: Song, player: PlayerState, inPlaylist: Int? = null) {
                 DropdownMenuItem(text = { T("ضيف لقايمة", 14) }, onClick = { lists = true })
                 song.artistId?.let { id -> item("صفحة الفنان") { open(Detail.Artist(id)) } }
                 song.albumId?.let { id -> item("صفحة الألبوم") { open(Detail.Album(id)) } }
+                if (Offline.has(song.id)) item("امسح التحميل") { Offline.remove(song.id) }
+                else if (song.offline) item("حمّل") { Offline.download(ctx, song) }
                 item("شارك") {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(Intent.EXTRA_TEXT, "${song.title} - ${song.artist}\nعلى Sugar Music")

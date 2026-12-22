@@ -44,10 +44,12 @@ class MainActivity : ComponentActivity() {
 fun ShugarApp(prefs: Prefs) {
     val ctx = LocalContext.current.applicationContext
     val player = remember {
+        Offline.init(ctx)
         CoverCache.dir = java.io.File(ctx.cacheDir, "covers").apply { mkdirs() }
         PlayerState(ctx)
     }
     PlayerTicker(player)
+    LaunchedEffect(Library.songs) { if (Library.state is LibState.Ok && !Library.offline) Offline.prune(Library.songs) }
     LaunchedEffect(prefs.token, prefs.serverUrl, Library.state is LibState.Ok) { Shelf.start(ctx, prefs, player) }
     DisposableEffect(Unit) { onDispose { player.release() } }
     LaunchedEffect(prefs.serverUrl) {

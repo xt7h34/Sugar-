@@ -319,6 +319,7 @@ fun ShowScreen(id: Int, player: PlayerState, onBack: () -> Unit) {
                     Spacer(Modifier.height(12.dp))
                     T(d.show.title, 22, true, align = TextAlign.Center)
                     if (d.show.author.isNotBlank()) T(d.show.author, 14, color = Soft)
+                    FollowButton("s:${d.show.id}")
                     if (d.show.description.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
                         T(d.show.description, 13, color = Soft, align = TextAlign.Center)

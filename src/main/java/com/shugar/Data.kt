@@ -21,7 +21,7 @@ import org.json.JSONObject
 
 private fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
     .setMediaId(id)
-    .setUri(audioUrl)
+    .setUri(Offline.uri(id) ?: audioUrl)
     .setMediaMetadata(
         MediaMetadata.Builder()
             .setTitle(title)

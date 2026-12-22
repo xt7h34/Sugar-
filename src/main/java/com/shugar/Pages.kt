@@ -142,6 +142,7 @@ fun ArtistScreen(id: Int, player: PlayerState, onBack: () -> Unit) {
                     ArtistAvatar(d.artist, 120.dp)
                     Spacer(Modifier.height(10.dp))
                     T(d.artist.name, 24, true, align = TextAlign.Center)
+                    FollowButton("a:${d.artist.id}")
                     if (d.artist.sugar) {
                         Spacer(Modifier.height(6.dp))
                         Box(Modifier.clip(RoundedCornerShape(14.dp)).background(Pink.copy(alpha = 0.2f)).padding(horizontal = 12.dp, vertical = 3.dp)) {
