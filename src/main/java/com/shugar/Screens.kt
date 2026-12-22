@@ -187,6 +187,18 @@ fun HomeScreen(prefs: Prefs, player: PlayerState, onTab: (Int) -> Unit, onSettin
             item { Spacer(Modifier.height(16.dp)) }
         }
         item { LibraryStatus() }
+        if (Library.offline) {
+            item {
+                val scope = rememberCoroutineScope()
+                Column(
+                    Modifier.fillMaxWidth().padding(bottom = 14.dp).glass(RoundedCornerShape(18.dp))
+                        .clickable { scope.launch { Library.reload() } }.padding(12.dp),
+                ) {
+                    T("السيرفر مش متاح، دي آخر قايمة محفوظة", 13, true, Pink)
+                    T("اللي سمعته قبل كده ممكن يشتغل. دوس هنا عشان تحاول تاني.", 12, color = Soft)
+                }
+            }
+        }
         if (resume != null) {
             item {
                 Row(
@@ -209,9 +221,10 @@ fun HomeScreen(prefs: Prefs, player: PlayerState, onTab: (Int) -> Unit, onSettin
         }
         item {
             Column(Modifier.fillMaxWidth().panel(RoundedCornerShape(24.dp), 1f).padding(14.dp)) {
-                T("شغّلت مؤخراً", 17, true)
+                val played = player.recent.mapNotNull { id -> songs.firstOrNull { it.id == id } }
+                T(if (played.isEmpty()) "أحدث الأغاني" else "شغّلت مؤخراً", 17, true)
                 Spacer(Modifier.height(10.dp))
-                songs.take(6).chunked(2).forEach { pair ->
+                played.ifEmpty { songs }.take(6).chunked(2).forEach { pair ->
                     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         pair.forEach { s ->
                             Row(
@@ -748,6 +761,8 @@ fun PlayerScreen(prefs: Prefs, player: PlayerState, onClose: () -> Unit, onRooms
             ) { T("ابدأ غرفة استماع", 15, true, Pink) }
             Spacer(Modifier.height(14.dp))
             SleepRow(player)
+            Spacer(Modifier.height(12.dp))
+            ReportBox(prefs, s)
             Spacer(Modifier.height(20.dp))
         }
     }
@@ -947,9 +962,11 @@ fun SettingsScreen(prefs: Prefs, onClose: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(12.dp))
+            DiagCard(prefs)
+            Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp)).padding(16.dp)) {
                 T("عن النسخة", 16, true)
-                T("النسخة التجريبية 0.2. الأغاني بتتحمّل من السيرفر والتشغيل حقيقي، وبيكمّل في الخلفية.", 12, color = Soft)
+                T("النسخة التجريبية ${BuildConfig.VERSION_NAME}. الأغاني بتتحمّل من السيرفر والتشغيل حقيقي، وبيكمّل في الخلفية.", 12, color = Soft)
             }
         }
     }

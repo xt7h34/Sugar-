@@ -48,6 +48,8 @@ class PlayerState(private val app: Context) {
     var sleepAt by mutableLongStateOf(0L)               // when the sleep timer ends (0 = off)
     var sleepEnd by mutableStateOf<String?>(null)       // stop after this item ends
     var lastEpisode by mutableStateOf<Song?>(null)
+    /** Ids of the songs really played on this phone, newest first. */
+    val recent: SnapshotStateList<String> = mutableStateListOf()
 
     private val sp = app.getSharedPreferences("shugar", Context.MODE_PRIVATE)
     private var savedSpeed = sp.getFloat("podSpeed", 1f)
@@ -68,6 +70,7 @@ class PlayerState(private val app: Context) {
         override fun onPlayerError(error: PlaybackException) {
             controller?.pause()
             playing = false
+            Diag.log("التشغيل: ${error.errorCodeName} (${current?.title ?: ""})")
             Toast.makeText(app, "تعذّر تشغيل الأغنية (${error.errorCodeName})", Toast.LENGTH_LONG).show()
         }
     }
@@ -75,6 +78,7 @@ class PlayerState(private val app: Context) {
     init {
         liked.addAll(sp.getStringSet("liked", emptySet()) ?: emptySet())
         lastEpisode = loadLastEpisode()
+        recent.addAll((sp.getString("recent", "") ?: "").split("\n").filter { it.isNotBlank() })
         val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
         val f = MediaController.Builder(app, token).buildAsync()
         future = f
@@ -116,6 +120,7 @@ class PlayerState(private val app: Context) {
         val d = c.duration
         if (d > 0) durationMs = d
         progress = if (durationMs > 0) (c.currentPosition.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+        if (playing && c.isPlaying && current?.kind == 0) remember(current!!.id)
         // Count a listen once the song has played for 30 seconds (or half of a short one).
         val cur = current
         if (playing && cur != null && cur.kind == 0 && loggedId != cur.id) {
@@ -148,6 +153,14 @@ class PlayerState(private val app: Context) {
             playing = false
             sleepEnd = null
         }
+    }
+
+    private fun remember(id: String) {
+        if (recent.firstOrNull() == id) return
+        recent.remove(id)
+        recent.add(0, id)
+        while (recent.size > 20) recent.removeAt(recent.lastIndex)
+        sp.edit().putString("recent", recent.joinToString("\n")).apply()
     }
 
     // ---------------------------------------------------------------- podcasts

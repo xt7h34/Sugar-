@@ -73,9 +73,20 @@ object Library {
         private set
     var base: String = Prefs.DEFAULT_SERVER
         private set
+    /** True while the list on screen is the saved copy because the server did not answer. */
+    var offline by mutableStateOf(false)
+        private set
+    var cacheFile: java.io.File? = null
+
+    private fun saved(): List<Song>? = try {
+        val lines = cacheFile!!.readText().split("\n", limit = 2)
+        if (lines[0] == base) Api.parseCatalog(base, lines[1]).ifEmpty { null } else null
+    } catch (e: Exception) { null }
 
     suspend fun load(baseUrl: String) {
-        base = Api.normalize(baseUrl)
+        val next = Api.normalize(baseUrl)
+        if (next != base) songs = emptyList()
+        base = next
         reload()
     }
 
@@ -84,12 +95,20 @@ object Library {
         val text = try {
             withContext(Dispatchers.IO) { Api.get("$base/api/catalog") }
         } catch (e: Exception) {
-            state = LibState.Error(Api.explain(e))
+            Diag.log("الكتالوج: " + Api.explain(e))
+            val old = withContext(Dispatchers.IO) { saved() }
+            if (old != null) {
+                songs = old
+                offline = true
+                state = LibState.Ok
+            } else state = LibState.Error(Api.explain(e))
             return
         }
         try {
             songs = Api.parseCatalog(base, text)
             state = LibState.Ok
+            offline = false
+            withContext(Dispatchers.IO) { try { cacheFile?.writeText("$base\n$text") } catch (e: Exception) { } }
             try { artists = withContext(Dispatchers.IO) { Api.artists(base) } } catch (e: Exception) { /* optional */ }
             try { shows = withContext(Dispatchers.IO) { Api.shows(base) } } catch (e: Exception) { /* optional */ }
         } catch (e: Exception) {

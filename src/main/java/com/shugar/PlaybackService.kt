@@ -29,6 +29,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        Diag.install(applicationContext)
         val cache = SimpleCache(
             File(cacheDir, "audio"),
             LeastRecentlyUsedCacheEvictor(300L * 1024 * 1024),

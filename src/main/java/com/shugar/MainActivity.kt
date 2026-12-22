@@ -1,6 +1,8 @@
 package com.shugar
 
 import android.Manifest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -27,6 +29,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Diag.install(applicationContext)
         enableEdgeToEdge()
         // Android 13+: the playback notification needs this permission to be visible.
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -46,7 +49,11 @@ fun ShugarApp(prefs: Prefs) {
     }
     PlayerTicker(player)
     DisposableEffect(Unit) { onDispose { player.release() } }
-    LaunchedEffect(prefs.serverUrl) { Library.load(prefs.serverUrl) }
+    LaunchedEffect(prefs.serverUrl) {
+        Library.cacheFile = java.io.File(ctx.filesDir, "catalog.json")
+        Library.load(prefs.serverUrl)
+        withContext(Dispatchers.IO) { Diag.sendPending(Library.base) }
+    }
     LaunchedEffect(prefs.token) { if (prefs.token != null) Account.verify(prefs) }
     var started by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
