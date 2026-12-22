@@ -95,6 +95,7 @@ fun LibraryStatus() {
                 T("مقدرتش أجيب الأغاني", 16, true, Pink)
                 Spacer(Modifier.height(4.dp))
                 T(st.message, 13, color = Soft)
+                if (Library.needsInvite) InviteBox()
                 if (st.raw != null) {
                     Spacer(Modifier.height(8.dp))
                     Ltr { T(st.raw, 11, color = Soft, maxLines = 6) }

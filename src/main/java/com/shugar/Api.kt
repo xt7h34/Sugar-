@@ -79,6 +79,8 @@ object Library {
     var offline by mutableStateOf(false)
         private set
     var cacheFile: java.io.File? = null
+    var needsInvite by mutableStateOf(false)
+        private set
 
     private fun saved(): List<Song>? = try {
         val lines = cacheFile!!.readText().split("\n", limit = 2)
@@ -94,9 +96,16 @@ object Library {
 
     suspend fun reload() {
         state = LibState.Loading
+        needsInvite = false
         val text = try {
             withContext(Dispatchers.IO) { Api.get("$base/api/catalog") }
         } catch (e: Exception) {
+            if (e is InviteException) {
+                needsInvite = true
+                songs = emptyList()
+                state = LibState.Error("محتاج كود دعوة")
+                return
+            }
             Diag.log("الكتالوج: " + Api.explain(e))
             val old = withContext(Dispatchers.IO) { saved() }
             if (old != null) {
@@ -119,7 +128,11 @@ object Library {
     }
 }
 
+class InviteException : IOException("invite_required")
+
 object Api {
+    var token: String? = null // the listener's account, sent to the Sugar server only
+
     fun normalize(url: String): String {
         var u = url.trim().trimEnd('/')
         if (u.isEmpty()) u = Prefs.DEFAULT_SERVER
@@ -135,7 +148,12 @@ object Api {
             c.readTimeout = 12000
             c.setRequestProperty("Accept", "application/json")
             c.setRequestProperty("ngrok-skip-browser-warning", "1")
-            val code = c.responseCode
+            val t = token
+            val code = run {
+                if (t != null && url.startsWith(Library.base)) c.setRequestProperty("Authorization", "Bearer $t")
+                c.responseCode
+            }
+            if (code == 403 && c.errorStream?.bufferedReader()?.use { it.readText() }?.contains("invite_required") == true) throw InviteException()
             if (code != 200) throw IOException("HTTP $code")
             return c.inputStream.bufferedReader().use { it.readText() }
         } finally {
@@ -180,7 +198,8 @@ object Api {
             c.readTimeout = 20000
             c.setRequestProperty("Accept", "application/json")
             c.setRequestProperty("ngrok-skip-browser-warning", "1")
-            if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
+            val auth = token ?: this.token.takeIf { url.startsWith(Library.base) }
+            if (auth != null) c.setRequestProperty("Authorization", "Bearer $auth")
             if (body != null) {
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json")

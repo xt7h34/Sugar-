@@ -52,7 +52,8 @@ fun ShugarApp(prefs: Prefs) {
     LaunchedEffect(Library.songs) { if (Library.state is LibState.Ok && !Library.offline) Offline.prune(Library.songs) }
     LaunchedEffect(prefs.token, prefs.serverUrl, Library.state is LibState.Ok) { Shelf.start(ctx, prefs, player) }
     DisposableEffect(Unit) { onDispose { player.release() } }
-    LaunchedEffect(prefs.serverUrl) {
+    LaunchedEffect(prefs.serverUrl, prefs.token) {
+        Api.token = prefs.token
         Library.cacheFile = java.io.File(ctx.filesDir, "catalog.json")
         Library.load(prefs.serverUrl)
         withContext(Dispatchers.IO) { Diag.sendPending(Library.base) }
