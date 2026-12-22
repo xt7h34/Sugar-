@@ -686,6 +686,9 @@ fun PlayerScreen(prefs: Prefs, player: PlayerState, onClose: () -> Unit, onRooms
                     }.padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
+            if (s.note.isNotBlank()) {
+                T("💬 ${s.note}", 12, color = Soft, align = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+            }
             if (s.hasLyrics) {
                 Spacer(Modifier.height(8.dp))
                 Box(

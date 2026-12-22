@@ -42,6 +42,7 @@ data class Song(
     val showId: Int? = null,         // the podcast an episode belongs to
     val description: String = "",
     val date: String = "",
+    val note: String = "",           // a word from the artist
     val offline: Boolean = false,    // the licence allows keeping it on the phone
 )
 
@@ -272,6 +273,7 @@ object Api {
             sugar = text(first(o, "source")) == "artist",
             hasLyrics = o.optBoolean("hasLyrics", false),
             offline = o.optBoolean("offline", false),
+            note = o.optString("note", ""),
         )
     }
 

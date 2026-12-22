@@ -129,6 +129,7 @@ class PlayerState(private val app: Context) {
             if (pos >= need) {
                 loggedId = cur.id
                 Api.logPlay(Library.base, cur.id, deviceId, (pos / 1000).toInt())
+                Shelf.send(JSONObject().put("op", "played").put("songId", cur.id), quiet = true)
             }
         }
         // podcasts: remember where the listener stopped (every few seconds)

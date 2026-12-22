@@ -34,6 +34,10 @@ object Shelf {
         private set
     var follows by mutableStateOf<Set<String>>(emptySet())
         private set
+    var yearTotal by mutableIntStateOf(0)
+        private set
+    var yearTop by mutableStateOf<List<Pair<String, Int>>>(emptyList())
+        private set
     private var app: Context? = null
     private var prefs: Prefs? = null
     private var player: PlayerState? = null
@@ -50,11 +54,13 @@ object Shelf {
             // another account (or signed out): drop the previous listener's library
             playlists = emptyList()
             follows = emptySet()
+            yearTotal = 0
+            yearTop = emptyList()
             pl.setLikes(emptyList())
             sp().edit().remove("shelf").remove("shelfOwner").apply()
         }
         if (p.token == null) return
-        try { sp().getString("shelf", null)?.let { val j = JSONObject(it); playlists = parse(j); follows = followsOf(j) } } catch (e: Exception) { }
+        try { sp().getString("shelf", null)?.let { val j = JSONObject(it); playlists = parse(j); follows = followsOf(j); readYear(j) } } catch (e: Exception) { }
         val first = sp().getString("shelfOwner", "") != p.accountHash
         send(if (first) JSONObject().put("op", "merge").put("likes", JSONArray(pl.liked.toList())) else null, quiet = true)
     }
@@ -66,6 +72,13 @@ object Shelf {
             val s = o.getJSONArray("songs")
             Playlist(o.getInt("id"), o.getString("name"), (0 until s.length()).map { s.getString(it) })
         }
+    }
+
+    private fun readYear(j: JSONObject) {
+        val y = j.optJSONObject("year") ?: return
+        val a = y.optJSONArray("top") ?: return
+        yearTotal = y.optInt("total")
+        yearTop = (0 until a.length()).map { a.getJSONObject(it).getString("id") to a.getJSONObject(it).getInt("n") }
     }
 
     private fun followsOf(j: JSONObject): Set<String> {
@@ -89,6 +102,7 @@ object Shelf {
                 if (p.token != token) return@launch
                 playlists = parse(j)
                 follows = followsOf(j)
+                readYear(j)
                 val l = j.getJSONArray("likes")
                 player?.setLikes((0 until l.length()).map { l.getString(it) })
                 sp().edit().putString("shelf", j.toString()).putString("shelfOwner", owner).apply()
@@ -158,6 +172,15 @@ fun PlaylistsTab(player: PlayerState) {
                 T("إنشاء", 14, true, Pink, Modifier.clickable {
                     if (name.isNotBlank()) { Shelf.change("create", name = name.trim()); name = "" }
                 }.padding(8.dp))
+            }
+        }
+        if (Shelf.yearTotal > 0) item(key = "year") {
+            Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp)).padding(14.dp)) {
+                T("سنتك مع Sugar Music", 15, true, Pink)
+                T("${Shelf.yearTotal} استماع السنة دي", 12, color = Soft)
+                Shelf.yearTop.mapNotNull { (id, n) -> byId[id]?.let { it to n } }.forEachIndexed { i, (s, n) ->
+                    T("${i + 1}. ${s.title} - ${s.artist} ($n)", 13, maxLines = 1)
+                }
             }
         }
         val all = listOf(Playlist(0, "الأغاني المفضلة", player.liked.toList())) + Shelf.playlists
