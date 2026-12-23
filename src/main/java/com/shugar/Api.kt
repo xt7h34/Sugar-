@@ -327,7 +327,7 @@ object Api {
         return Song(
             id = "ep:$id", title = o.optString("title"), artist = show.title, album = "",
             c1 = pal.first, c2 = pal.second, seconds = o.optInt("seconds"), audioUrl = url, coverUrl = show.cover,
-            kind = 1, showId = show.id, description = o.optString("description"), date = o.optString("date"),
+            kind = 1, showId = show.id, offline = o.optBoolean("offline"), description = o.optString("description"), date = o.optString("date"),
         )
     }
 

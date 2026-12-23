@@ -268,6 +268,9 @@ private fun EpisodeRow(ep: Song, queue: List<Song>, player: PlayerState) {
                     12, color = Soft,
                 )
             }
+            val context = androidx.compose.ui.platform.LocalContext.current
+            if (Offline.has(ep.id)) T("محمّلة ✓", 12, color = Pink, modifier = Modifier.clickable { Offline.remove(ep.id) }.padding(8.dp))
+            else if (ep.offline) T("حمّل", 12, color = Pink, modifier = Modifier.clickable { Offline.download(context, ep) }.padding(8.dp))
         }
         if (frac > 0.01f && !played) {
             Spacer(Modifier.height(8.dp))

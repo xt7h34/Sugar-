@@ -18,8 +18,11 @@ android {
         applicationId = "com.shugar"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.2"
+        versionCode = 13
+        versionName = "1.3"
+        // set by GitHub Actions: used to find newer releases of this repository
+        buildConfigField("String", "REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: ""}\"")
+        buildConfigField("int", "BUILD", System.getenv("GITHUB_RUN_NUMBER") ?: "0")
         // The accounts are the Kanade bot's accounts: the app logs in at the bot.
         buildConfigField("String", "BOT_URL", "\"https://entail-antonym-bankable.ngrok-free.dev\"")
         // Same Web client id as Candy (the bot checks the token's audience against it).

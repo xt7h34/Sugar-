@@ -36,7 +36,18 @@ class MainActivity : ComponentActivity() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         val prefs = Prefs(this)
+        takeLink(intent)
         setContent { ShugarApp(prefs) }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        takeLink(intent)
+    }
+
+    private fun takeLink(i: android.content.Intent?) {
+        val u = i?.data ?: return
+        if (u.scheme == "sugarmusic" && u.host == "song") Links.song = u.lastPathSegment
     }
 }
 
@@ -49,6 +60,15 @@ fun ShugarApp(prefs: Prefs) {
         PlayerState(ctx)
     }
     PlayerTicker(player)
+    // a shared link: play the song once the catalog is here
+    LaunchedEffect(Links.song, Library.songs) {
+        val s = Library.songs.firstOrNull { it.id == Links.song }
+        if (s != null) {
+            kotlinx.coroutines.delay(800) // the player may still be connecting
+            player.play(s, listOf(s))
+            Links.song = null
+        }
+    }
     LaunchedEffect(Library.songs) { if (Library.state is LibState.Ok && !Library.offline) Offline.prune(Library.songs) }
     LaunchedEffect(prefs.token, prefs.serverUrl, Library.state is LibState.Ok) { Shelf.start(ctx, prefs, player) }
     DisposableEffect(Unit) { onDispose { player.release() } }

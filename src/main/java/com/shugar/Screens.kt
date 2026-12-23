@@ -188,6 +188,7 @@ fun HomeScreen(prefs: Prefs, player: PlayerState, onTab: (Int) -> Unit, onSettin
         } else {
             item { Spacer(Modifier.height(16.dp)) }
         }
+        item { UpdateCard() }
         item { LibraryStatus() }
         if (Library.offline) {
             item {

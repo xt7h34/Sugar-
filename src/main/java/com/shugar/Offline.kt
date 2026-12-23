@@ -42,7 +42,7 @@ object Offline {
                 val id = o.getString("id")
                 if (file(id)?.exists() == true) items.add(Song(id, o.getString("title"), o.optString("artist"), o.optString("album"),
                     Color(o.optInt("c1")), Color(o.optInt("c2")), o.optInt("seconds"), o.optString("url"),
-                    o.optString("cover").ifBlank { null }, offline = true))
+                    o.optString("cover").ifBlank { null }, offline = true, kind = o.optInt("kind"), showId = if (o.has("show")) o.getInt("show") else null))
             }
         } catch (e: Exception) { }
     }
@@ -61,7 +61,7 @@ object Offline {
         items.forEach {
             a.put(JSONObject().put("id", it.id).put("title", it.title).put("artist", it.artist).put("album", it.album)
                 .put("c1", it.c1.toArgb()).put("c2", it.c2.toArgb()).put("seconds", it.seconds)
-                .put("url", it.audioUrl).put("cover", it.coverUrl ?: ""))
+                .put("kind", it.kind).put("show", it.showId).put("url", it.audioUrl).put("cover", it.coverUrl ?: ""))
         }
         try { File(dir, "list.json").writeText(a.toString()) } catch (e: Exception) { }
     }
@@ -108,7 +108,7 @@ object Offline {
     /** After a fresh catalog: drop what was hidden, expired or no longer allowed offline. */
     fun prune(catalog: List<Song>) {
         val allowed = catalog.filter { it.offline }.map { it.id }.toSet()
-        items.map { it.id }.filter { it !in allowed }.forEach(::remove)
+        items.filter { it.kind == 0 }.map { it.id }.filter { it !in allowed }.forEach(::remove)
     }
 }
 
@@ -120,7 +120,10 @@ fun DownloadsTab(player: PlayerState) {
                 Modifier.clickable { Offline.updateWifiOnly(!Offline.wifiOnly) }.padding(8.dp))
         }
         if (Offline.items.isEmpty()) item { T("مفيش تحميلات لسه. من ⋮ على الأغنية دوس حمّل.", 13, color = Soft) }
-        items(Offline.items, key = { it.id }) { SongRow(it, player, Offline.items.toList()) }
+        items(Offline.items, key = { it.id }) { s ->
+            if (s.kind == 0) SongRow(s, player, Offline.items.filter { it.kind == 0 })
+            else T("🎙️ ${s.title}", 14, true, modifier = Modifier.fillMaxWidth().clickable { player.play(s, listOf(s)) }.padding(12.dp))
+        }
     }
 }
 

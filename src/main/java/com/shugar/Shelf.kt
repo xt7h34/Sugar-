@@ -146,7 +146,7 @@ fun SongMenu(song: Song, player: PlayerState, inPlaylist: Int? = null) {
                 else if (song.offline) item("حمّل") { Offline.download(ctx, song) }
                 item("شارك") {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_TEXT, "${song.title} - ${song.artist}\nعلى Sugar Music")
+                        .putExtra(Intent.EXTRA_TEXT, "${song.title} - ${song.artist}\n${BuildConfig.BOT_URL}/api/s/${song.id}")
                     ctx.startActivity(Intent.createChooser(send, "مشاركة"))
                 }
                 if (inPlaylist != null) item("شيل من القايمة") { Shelf.change("remove", inPlaylist, song.id) }
