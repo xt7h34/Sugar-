@@ -72,7 +72,7 @@ fun ShugarLive(modifier: Modifier = Modifier, reduce: Boolean, talking: Boolean 
             if (eyeRes != 0) {
                 Image(
                     painterResource(eyeRes), null,
-                    Modifier.offset(w * 0.4537f, w * 0.1906f).width(w * 0.2807f),
+                    Modifier.offset(w * 0.4537f, w * 0.1906f).size(w * 0.2807f, w * 0.2807f * (141f / 253f)),
                 )
             }
             val mouthRes = when (mouth) {
@@ -84,7 +84,7 @@ fun ShugarLive(modifier: Modifier = Modifier, reduce: Boolean, talking: Boolean 
             if (mouthRes != 0) {
                 Image(
                     painterResource(mouthRes), null,
-                    Modifier.offset(w * 0.5327f, w * 0.3094f).width(w * 0.1348f),
+                    Modifier.offset(w * 0.5327f, w * 0.3094f).size(w * 0.1348f, w * 0.1348f * (85f / 121f)),
                 )
             }
         }

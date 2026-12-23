@@ -129,8 +129,9 @@ fun SplashScreen(prefs: Prefs, onStart: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         if (prefs.mode == 0) {
             ShugarLive(
-                Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 24.dp)
-                    .fillMaxWidth().offset(y = y).fadeBottom(0.3f),
+                Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 96.dp)
+                    .requiredWidth(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp * 1.3f)
+                    .offset(y = y).fadeBottom(0.22f),
                 prefs.reduce,
             )
         }
