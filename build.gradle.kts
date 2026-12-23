@@ -18,8 +18,8 @@ android {
         applicationId = "com.shugar"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "1.3"
+        versionCode = 14
+        versionName = "1.4"
         // set by GitHub Actions: used to find newer releases of this repository
         buildConfigField("String", "REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: ""}\"")
         buildConfigField("int", "BUILD", System.getenv("GITHUB_RUN_NUMBER") ?: "0")

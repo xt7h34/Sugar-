@@ -176,15 +176,7 @@ fun HomeScreen(prefs: Prefs, player: PlayerState, onTab: (Int) -> Unit, onSettin
             }
         }
         if (prefs.mode == 0) {
-            item {
-                // Her picture ends at the card's top edge: the card (fully solid) hides the cut.
-                Box(Modifier.fillMaxWidth().height(190.dp)) {
-                    ShugarPeek(
-                        260.dp, prefs.reduce,
-                        Modifier.align(Alignment.BottomEnd).offset(y = 8.dp),
-                    )
-                }
-            }
+            item { ShugarHello(prefs, player) }
         } else {
             item { Spacer(Modifier.height(16.dp)) }
         }
@@ -573,10 +565,10 @@ fun PlayerScreen(prefs: Prefs, player: PlayerState, onClose: () -> Unit, onRooms
                 if (prefs.mode == 0) {
                     ChibiSeat(
                         if (player.playing) Seat.LEDGE else Seat.HUG,
-                        player.playing, prefs.reduce, 190.dp,
+                        player.playing, prefs.reduce || ShugarLevel.value == 0, 190.dp,
                         Modifier.align(Alignment.BottomCenter).offset(y = (-260).dp),
                     )
-                    Floaties(player.playing, Modifier.align(Alignment.TopStart).size(100.dp, 220.dp))
+                    Floaties(player.playing && !prefs.reduce && ShugarLevel.value > 0, Modifier.align(Alignment.TopStart).size(100.dp, 220.dp))
                 }
             }
             Spacer(Modifier.height(16.dp))
