@@ -63,7 +63,7 @@ fun ShugarLive(modifier: Modifier = Modifier, reduce: Boolean, talking: Boolean 
     Ltr {
         BoxWithConstraints(modifier) {
             val w = maxWidth
-            Image(painterResource(R.drawable.sh_base), null, Modifier.fillMaxWidth())
+            Image(painterResource(R.drawable.sh_base), null, Modifier.size(w, w))
             val eyeRes = when (eye) {
                 1 -> R.drawable.p_eyes_half
                 2 -> R.drawable.p_eyes_closed
